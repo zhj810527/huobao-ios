@@ -31,3 +31,5 @@ jobs:
           name: huobao-unsigned-ipa-macos-15
           path: huobao-unsigned.ipa
           if-no-files-found: error
+
+# retry trigger 2027-01-01 01:27 CST: run 25 cancelled in queue, no runner assigned
