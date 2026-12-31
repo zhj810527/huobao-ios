@@ -276,7 +276,7 @@ struct MachineView: View {
                 ForEach(Array(onSaleMatches.enumerated()), id: \.element.id) { i, m in
                     HStack(spacing: 6) {
                         Text(m.no).font(.caption)
-                            .frame(width: 40, height: 40)
+                            .padding(.horizontal, 5).padding(.vertical, 2)
                             .background(mode.color).foregroundStyle(.white)
                             .clipShape(Capsule())
                         VStack(alignment: .leading, spacing: 2) {
@@ -321,7 +321,7 @@ struct MachineView: View {
                         ForEach(manualTabs(mode: mode), id: \.self) { t in
                             Button(t) { manualFilter = t }
                                 .font(.caption).bold()
-                                .padding(.horizontal, 12).frame(height: 30)
+                                .padding(.horizontal, 8).frame(height: 24)
                                 .background(manualFilter == t ? mode.color : Color.gray.opacity(0.15))
                                 .foregroundStyle(manualFilter == t ? .white : .secondary)
                                 .clipShape(Capsule())
@@ -388,11 +388,11 @@ struct MachineView: View {
                 Image(systemName: fixed.contains(m.id) ? "checkmark.square.fill" : "square")
                     .foregroundStyle(fixed.contains(m.id) ? mode.color : .secondary)
             }.buttonStyle(.plain)
-            Text(fieldLabelDisplay(m.no, mode: mode)).font(.caption).padding(.horizontal, 8).padding(.vertical, 4)
+            Text(fieldLabelDisplay(m.no, mode: mode)).font(.caption).padding(.horizontal, 5).padding(.vertical, 2)
                 .background(mode.color).foregroundStyle(.white).clipShape(Capsule())
             if mode == .jingcai && m.single {
                 Text("单").font(.caption)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .padding(.horizontal, 4).padding(.vertical, 1)
                     .background(Color.red).foregroundStyle(.white).clipShape(Capsule())
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -475,11 +475,11 @@ struct MachineView: View {
     func manualCard(_ m: MatchItem) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
-                Text(fieldLabelDisplay(m.no, mode: mode)).font(.caption).padding(.horizontal, 8).padding(.vertical, 4)
+                Text(fieldLabelDisplay(m.no, mode: mode)).font(.caption).padding(.horizontal, 5).padding(.vertical, 2)
                     .background(mode.color).foregroundStyle(.white).clipShape(Capsule())
                 if mode == .jingcai && m.single {
                     Text("单").font(.caption)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .padding(.horizontal, 4).padding(.vertical, 1)
                         .background(Color.red).foregroundStyle(.white)
                         .clipShape(Capsule())
                 }
@@ -488,7 +488,7 @@ struct MachineView: View {
                 Spacer()
                 let cnt = manualCount(m)
                 Text(cnt > 0 ? "已选\(cnt)项" : "未选").font(.caption)
-                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .padding(.horizontal, 5).padding(.vertical, 2)
                     .background(cnt > 0 ? Color.red : Color.gray.opacity(0.6))
                     .foregroundStyle(.white).clipShape(Capsule())
             }
@@ -727,7 +727,7 @@ struct MachineView: View {
         let err = manualError
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
-                Text("\(n) 已选").padding(.horizontal, 10).padding(.vertical, 5)
+                Text("\(n) 已选").padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Color.red).foregroundStyle(.white).clipShape(Capsule())
                 Text("\(na.0)注 \(na.1)元" + (!mode.isTraditional && manualPrize > 0
                      ? " · 最高奖\(String(format: "%.2f", manualPrize))元"
@@ -932,7 +932,7 @@ struct ResultsView: View {
     @State private var issue = ""
     @State private var matches: [MatchItem] = []
     @State private var matchesByIssue: [String: [MatchItem]] = [:]
-    @State private var status = ""
+    @State private var status = "下拉刷新拉取开奖核对"
     var body: some View {
         List {
             Picker("玩法", selection: $mode) {
@@ -967,7 +967,11 @@ struct ResultsView: View {
             }
         }
         .navigationTitle("查看结果")
-        .task(id: mode) { await load() }
+        // 不自动核查(只保留首页我的方案触发一次), 下拉手动刷新才拉
+        .onChange(of: mode) { _ in
+            matches = []; issue = ""; matchesByIssue = [:]
+            status = "下拉刷新拉取开奖核对"
+        }
         .refreshable { await load() }
     }
     /// 传统彩只用与方案期号完全一致的赛果核对: 27001未踢绝不拿上一期判未中奖
@@ -979,8 +983,8 @@ struct ResultsView: View {
         return matches
     }
     func load() async {
-        // 同步安卓v1.65: 异步拉取回来时若已切玩法/离开页面(task被取消),
-        // 旧结果不再覆盖当前页面(iOS本无自动核对弹窗, 防的是迟到覆盖)
+        // 手动刷新才拉; 异步回来时若已切玩法/离开页面(task被取消),
+        // 旧结果不再覆盖当前页面
         let startMode = mode
         status = "正在拉取…"
         do {
@@ -1051,7 +1055,7 @@ struct SchemeDetail: View {
                     .foregroundStyle(.red).bold()
             }
             ShareSchemeButton(scheme: scheme)
-        }.navigationTitle("方案对照")
+        }.navigationTitle("方案详情")
     }
 }
 
@@ -1060,8 +1064,16 @@ struct SchemeDetail: View {
 struct SchemesView: View {
     @EnvironmentObject var store: Store
     @State private var filter: PlayMode?
+    @State private var matchesByMode: [PlayMode: [MatchItem]] = [:]
+    @State private var tradByIssue: [String: [MatchItem]] = [:]
+    @State private var showCheck = false
+    @State private var checking = false
+    @State private var hasChecked = false
     var body: some View {
         List {
+            if checking {
+                Text("正在核对…").font(.footnote).foregroundStyle(.secondary)
+            }
             Picker("玩法", selection: $filter) {
                 Text("全部").tag(PlayMode?.none)
                 ForEach(PlayMode.allCases) { Text($0.rawValue).tag(PlayMode?.some($0)) }
@@ -1070,10 +1082,11 @@ struct SchemesView: View {
                 Label("回收站（\(store.trash.count)）", systemImage: "trash")
             }
             ForEach(store.schemes.filter { filter == nil || $0.mode == filter }) { s in
-                NavigationLink { SchemeDetail(scheme: s) } label: {
+                NavigationLink { SchemeDetail(scheme: s, matches: matchesFor(s)) } label: {
                     VStack(alignment: .leading) {
                         Text("\(s.mode.rawValue) · \(s.source)方案")
-                        Text(s.summary).font(.footnote).foregroundStyle(.secondary)
+                        Text(hasChecked ? "\(s.summary) · \(checkText(s))" : s.summary)
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 .swipeActions { Button("删除", role: .destructive) { store.moveToTrash(s) } }
@@ -1082,6 +1095,72 @@ struct SchemesView: View {
                 store.clear(mode: filter)
             }
         }.navigationTitle("我的方案")
+        // 只保留首页点「我的方案」进入触发一次核查(本页只从首页进);
+        // 从方案详情返回不重复触发, 离开页面task取消不迟到弹窗
+        .task {
+            guard !hasChecked else { return }
+            hasChecked = true
+            await checkAll()
+        }
+        .sheet(isPresented: $showCheck) {
+            NavigationStack {
+                List(store.schemes) { s in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(s.mode.rawValue) · \(s.source)方案\(s.issue.isEmpty ? "" : " · \(s.issue)")")
+                        Text(checkText(s)).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .navigationTitle("核对结果")
+                .toolbar {
+                    Button("知道了") { showCheck = false }
+                }
+            }
+        }
+    }
+    /// 传统彩只用与方案期号完全一致的赛果核对, 无期号/期号对不上待核对
+    func matchesFor(_ s: Scheme) -> [MatchItem] {
+        if s.mode.isTraditional {
+            let key = tradIssueKey(s.issue)
+            return key.isEmpty ? [] : (tradByIssue[key] ?? [])
+        }
+        return matchesByMode[s.mode] ?? []
+    }
+    func checkText(_ s: Scheme) -> String {
+        var hit = 0, done = 0
+        for p in s.picks {
+            guard let m = matchesFor(s).first(where: { $0.no == p.no }), !m.result310.isEmpty else { continue }
+            done += 1
+            if p.selection.contains(m.result310) || p.selection == ["3": "胜", "1": "平", "0": "负"][m.result310] { hit += 1 }
+        }
+        if done == 0 { return "待核对" }
+        let pending = s.picks.count - done
+        if pending == 0, hit == done, done > 0 {
+            return winBadgeText(win: true, pending: 0, prize: 0) + " · 命中 \(hit)/\(done)"
+        }
+        return "命中 \(hit)/\(done)（已出结果场次）"
+    }
+    func checkAll() async {
+        guard !store.schemes.isEmpty else { return }
+        checking = true
+        var byMode: [PlayMode: [MatchItem]] = [:]
+        var byIssue: [String: [MatchItem]] = [:]
+        let modes = Set(store.schemes.map { $0.mode })
+        for m in modes where !m.isTraditional {
+            if let r = try? await DataService.nowscore(mode: m) { byMode[m] = r.matches }
+        }
+        let issues = Set(store.schemes.filter { $0.mode.isTraditional }
+            .map { tradIssueKey($0.issue) }.filter { !$0.isEmpty })
+        for iss in issues {
+            if let r = try? await DataService.traditional(issue: iss), r.issue == iss {
+                byIssue[iss] = r.matches
+            }
+        }
+        checking = false
+        matchesByMode = byMode
+        tradByIssue = byIssue
+        // 已离开本页(点进详情等)就不迟到弹窗, 赛果保留给列表/详情用
+        guard !Task.isCancelled else { return }
+        showCheck = true
     }
 }
 
@@ -1184,7 +1263,7 @@ struct ReportCard: View {
                     Text(p.no.hasPrefix("周") ? p.no : p.no + "场")
                         .font(.caption)
                         .foregroundStyle(Color(red: 0.58, green: 0.77, blue: 0.99))
-                        .padding(.horizontal, 8).padding(.vertical, 5)
+                        .padding(.horizontal, 5).padding(.vertical, 2)
                         .background(Color(red: 0.20, green: 0.25, blue: 0.33))
                         .clipShape(RoundedRectangle(cornerRadius: 10))
                         .lineLimit(1)
