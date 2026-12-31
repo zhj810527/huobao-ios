@@ -1,0 +1,32 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "Huobao/**"
+      - "Huobao.xcodeproj/**"
+      - "build-unsigned-ipa.sh"
+      - ".github/workflows/build-unsigned-ipa.yml"
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Build unsigned IPA
+        run: |
+          chmod +x build-unsigned-ipa.sh
+          ./build-unsigned-ipa.sh
+      - name: Verify IPA contents
+        run: |
+          ls -lh huobao-unsigned.ipa
+          unzip -l huobao-unsigned.ipa | head -n 50
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: huobao-unsigned-ipa
+          path: huobao-unsigned.ipa
+          if-no-files-found: error

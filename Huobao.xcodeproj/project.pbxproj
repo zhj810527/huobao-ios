@@ -1,0 +1,157 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+/* Begin PBXBuildFile section */
+		F901FADFF3154610933EC99C /* HuobaoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 083D65ED976D479DAB91B222; };
+		43854910DD7D4185B50FEC5F /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 752D8C865318463991C3AA05; };
+		84F886BEF48043249FA9CE23 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BFD22C3433647CE99C075F9; };
+		7B0851A059204D1381B90844 /* DataService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E426CF4CA9E4E748D1F8ADF; };
+		4E64DF4DF8E0417282221E41 /* OCR.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D0BA7EB971C497B93E32DF3; };
+		F4625664A04F4A2DBB6D84A3 /* Views.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E79B41374BC4DCEB537BCBE; };
+		BD0F35ACC54548978594E060 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8010D643DCB14634B4B50A51; };
+/* End PBXBuildFile section */
+/* Begin PBXFileReference section */
+		083D65ED976D479DAB91B222 /* HuobaoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HuobaoApp.swift; sourceTree = "<group>"; };
+		752D8C865318463991C3AA05 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		5BFD22C3433647CE99C075F9 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
+		2E426CF4CA9E4E748D1F8ADF /* DataService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataService.swift; sourceTree = "<group>"; };
+		7D0BA7EB971C497B93E32DF3 /* OCR.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OCR.swift; sourceTree = "<group>"; };
+		8E79B41374BC4DCEB537BCBE /* Views.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Views.swift; sourceTree = "<group>"; };
+		8010D643DCB14634B4B50A51 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		FF9E229E6B7A439F9A0097AA /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		32A09D540A3741168FFAE9D7 /* Huobao.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Huobao.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+/* Begin PBXFrameworksBuildPhase section */
+		E62DE9B30A2D487CB1B9934C /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+/* Begin PBXGroup section */
+		EA584AD444DA4616B6BC0C83 /* Huobao */ = {
+			isa = PBXGroup;
+			children = (
+				083D65ED976D479DAB91B222 /* HuobaoApp.swift */,
+				752D8C865318463991C3AA05 /* Models.swift */,
+				5BFD22C3433647CE99C075F9 /* Store.swift */,
+				2E426CF4CA9E4E748D1F8ADF /* DataService.swift */,
+				7D0BA7EB971C497B93E32DF3 /* OCR.swift */,
+				8E79B41374BC4DCEB537BCBE /* Views.swift */,
+				8010D643DCB14634B4B50A51 /* Assets.xcassets */,
+				FF9E229E6B7A439F9A0097AA /* Info.plist */,
+			);
+			path = Huobao;
+			sourceTree = "<group>";
+		};
+		94BF9DC738D6494A9E2268E6 = {
+			isa = PBXGroup;
+			children = (
+				EA584AD444DA4616B6BC0C83 /* Huobao */,
+				32A09D540A3741168FFAE9D7 /* Huobao.app */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+/* Begin PBXNativeTarget section */
+		E93E5D2A4D14456BA1A4F80B /* Huobao */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E068A22E9BF04395A3E49E85;
+			buildPhases = (
+				1BEA8DC9D19D45E38D19625C /* Sources */,
+				E62DE9B30A2D487CB1B9934C /* Frameworks */,
+				6A0EB515C1474E42AAC0EFE3 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = Huobao;
+			productName = Huobao;
+			productReference = 32A09D540A3741168FFAE9D7 /* Huobao.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+/* Begin PBXProject section */
+		07E79CBD5D6C45618D4AF290 /* Project object */ = {
+			isa = PBXProject;
+			attributes = { BuildIndependentTargetsInParallel = 1; LastSwiftUpdateCheck = 1500; LastUpgradeCheck = 1500; TargetAttributes = { E93E5D2A4D14456BA1A4F80B = { CreatedOnToolsVersion = 15.0; }; }; };
+			buildConfigurationList = 9322A391BEFF4542A12A39C9;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base);
+			mainGroup = 94BF9DC738D6494A9E2268E6;
+			productRefGroup = 94BF9DC738D6494A9E2268E6;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (E93E5D2A4D14456BA1A4F80B /* Huobao */);
+		};
+/* End PBXProject section */
+/* Begin PBXResourcesBuildPhase section */
+		6A0EB515C1474E42AAC0EFE3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase; buildActionMask = 2147483647;
+			files = (BD0F35ACC54548978594E060 /* Assets.xcassets in Resources */);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+/* Begin PBXSourcesBuildPhase section */
+		1BEA8DC9D19D45E38D19625C /* Sources */ = {
+			isa = PBXSourcesBuildPhase; buildActionMask = 2147483647;
+			files = (
+				F901FADFF3154610933EC99C /* HuobaoApp.swift in Sources */,
+				43854910DD7D4185B50FEC5F /* Models.swift in Sources */,
+				84F886BEF48043249FA9CE23 /* Store.swift in Sources */,
+				7B0851A059204D1381B90844 /* DataService.swift in Sources */,
+				4E64DF4DF8E0417282221E41 /* OCR.swift in Sources */,
+				F4625664A04F4A2DBB6D84A3 /* Views.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+/* Begin XCBuildConfiguration section */
+		D08CF624C12D4AD9913871B8 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = { ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos; }; name = Debug; };
+		EA3F16B2F2224B779B2E990F /* Release */ = {isa = XCBuildConfiguration; buildSettings = { ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos; }; name = Release; };
+		844957A907874009ADEC1FC3 /* Debug */ = {isa = XCBuildConfiguration; buildSettings = { ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Huobao/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.huobao.football;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1; }; name = Debug; };
+		6FF25624D7BA41BC8C6F60C3 /* Release */ = {isa = XCBuildConfiguration; buildSettings = { ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Huobao/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.huobao.football;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1; }; name = Release; };
+/* End XCBuildConfiguration section */
+/* Begin XCConfigurationList section */
+		9322A391BEFF4542A12A39C9 = {isa = XCBuildConfigurationList; buildConfigurations = (D08CF624C12D4AD9913871B8 /* Debug */, EA3F16B2F2224B779B2E990F /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		E068A22E9BF04395A3E49E85 = {isa = XCBuildConfigurationList; buildConfigurations = (844957A907874009ADEC1FC3 /* Debug */, 6FF25624D7BA41BC8C6F60C3 /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+	};
+	rootObject = 07E79CBD5D6C45618D4AF290 /* Project object */;
+}
