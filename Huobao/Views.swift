@@ -391,7 +391,7 @@ struct MachineView: View {
             Text(fieldLabelDisplay(m.no, mode: mode)).font(.caption).padding(.horizontal, 8).padding(.vertical, 4)
                 .background(mode.color).foregroundStyle(.white).clipShape(Capsule())
             if mode == .jingcai && m.single {
-                Text("单").font(.caption).bold()
+                Text("单").font(.caption)
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(Color.red).foregroundStyle(.white).clipShape(Capsule())
             }
@@ -478,7 +478,7 @@ struct MachineView: View {
                 Text(fieldLabelDisplay(m.no, mode: mode)).font(.caption).padding(.horizontal, 8).padding(.vertical, 4)
                     .background(mode.color).foregroundStyle(.white).clipShape(Capsule())
                 if mode == .jingcai && m.single {
-                    Text("单").font(.caption).bold()
+                    Text("单").font(.caption)
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(Color.red).foregroundStyle(.white)
                         .clipShape(Capsule())
@@ -487,7 +487,7 @@ struct MachineView: View {
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 Spacer()
                 let cnt = manualCount(m)
-                Text(cnt > 0 ? "已选\(cnt)项" : "未选").font(.caption).bold()
+                Text(cnt > 0 ? "已选\(cnt)项" : "未选").font(.caption)
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(cnt > 0 ? Color.red : Color.gray.opacity(0.6))
                     .foregroundStyle(.white).clipShape(Capsule())
@@ -517,7 +517,7 @@ struct MachineView: View {
                         moreCollapsed = []
                         moreMatch = m
                     }
-                    .font(.caption2).bold().foregroundStyle(mode.color)
+                    .font(.caption2).foregroundStyle(mode.color)
                     .frame(width: 38).frame(maxHeight: .infinity)
                     .background(Color.white)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -545,7 +545,7 @@ struct MachineView: View {
                 Text(title).bold().foregroundStyle(.primary)
                 Spacer()
                 if selected > 0 {
-                    Text("已选\(selected)").bold().foregroundStyle(.red)
+                    Text("已选\(selected)").foregroundStyle(.red)
                 }
                 Text(moreCollapsed.contains(key) ? "▼" : "▲")
                     .font(.caption).foregroundStyle(.secondary)
@@ -635,7 +635,7 @@ struct MachineView: View {
                            hideTitle: Bool = false) -> some View {
         HStack(alignment: .center, spacing: 3) {
             if let rowLabel {
-                Text(rowLabel).font(.caption).bold()
+                Text(rowLabel).font(.caption)
                     .foregroundStyle(rowLabel == "0" ? .secondary : .red)
                     .frame(width: 24)
             }
@@ -727,7 +727,7 @@ struct MachineView: View {
         let err = manualError
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
-                Text("\(n) 已选").bold().padding(.horizontal, 10).padding(.vertical, 5)
+                Text("\(n) 已选").padding(.horizontal, 10).padding(.vertical, 5)
                     .background(Color.red).foregroundStyle(.white).clipShape(Capsule())
                 Text("\(na.0)注 \(na.1)元" + (!mode.isTraditional && manualPrize > 0
                      ? " · 最高奖\(String(format: "%.2f", manualPrize))元"
@@ -737,9 +737,9 @@ struct MachineView: View {
                 if !mode.isTraditional {
                     HStack(spacing: 8) {
                         Button("明细 ›") { showManualDetail = true }
-                            .font(.caption).bold()
+                            .font(.caption)
                         Button("奖金评测 ›") { showPrizeEval = true }
-                            .font(.caption).bold().foregroundStyle(.yellow)
+                            .font(.caption).foregroundStyle(.yellow)
                     }
                 }
             }
@@ -1152,7 +1152,7 @@ struct ReportCard: View {
                 if i > 0 { Divider().background(Color.gray.opacity(0.5)) }
                 HStack(spacing: 10) {
                     Text(p.no.hasPrefix("周") ? p.no : p.no + "场")
-                        .font(.caption).bold()
+                        .font(.caption)
                         .foregroundStyle(Color(red: 0.58, green: 0.77, blue: 0.99))
                         .padding(.horizontal, 8).padding(.vertical, 5)
                         .background(Color(red: 0.20, green: 0.25, blue: 0.33))

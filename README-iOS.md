@@ -55,3 +55,4 @@ SwiftUI 重写核心功能，Bundle ID `com.huobao.football`，显示名「活�
 - 报号页过关说法+去重复+保存报号图片（同步安卓 v1.60）：passDisplayName 店里说法（2场-1,2关->单关 二串一，最高关<总场数保留场数，2串1->二串一），reportFoot 用新说法；报号卡删右上角金色注数金额和卡底重复行，注数金额只留标题一份；复制报号文本改🖼保存报号图片（ReportCard 抽成独立视图，ImageRenderer 3x 渲染存相册，Info.plist 加 NSPhotoLibraryAddUsageDescription）。版本 1.60(61)，本机无 swiftc 未做 parse，未经 Xcode 真机构建。
 - 北单可16场15串一（同步安卓 v1.61）：北单总选场上限15->20（官方只限单注最高关数胜平负15/比分3/进球半全场上下单双6，总选场可超最高关数自由过关；20为app防注数爆炸上限，超20提示不称官方；竞彩仍10）；prizeEvalRows改极值子集不枚举2^n，calcPassNotes改DP。版本 1.61(62)，本机无 swiftc 未做 parse，未经 Xcode 真机构建。
 - 队名对齐+001标号非粗体（同步安卓 v1.62）：手动卡/机选行/更多玩法头队名左右等宽两栏居中、vs固定30pt正中，长名缩字不换行；fieldLabelDisplay竞彩/北单补三位(001/周五001)，标号去掉粗体。版本 1.62(63)，本机无 swiftc 未做 parse，未经 Xcode 真机构建。
+- 只去小标签徽章粗体（同步安卓 v1.63）：单关红标/已选未选徽章/更多玩法/弹窗已选n/底栏已选徽章/明细与奖金评测/让球行首数/报号场次标签去粗，标题按钮队名选项保留。版本 1.63(64)，本机无 swiftc 未做 parse，未经 Xcode 真机构建。
