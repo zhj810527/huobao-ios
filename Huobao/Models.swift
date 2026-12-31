@@ -310,3 +310,76 @@ func prizeEvalRows(mode: PlayMode, sizes: Set<Int>, minOdds: [Double],
     }
     return rows
 }
+
+
+// MARK: - 打票报号（同步安卓 v1.58，无简易报号图）
+
+/// 报号选号展示：去掉玩法前缀（中间小字已写玩法），任九/胜负彩代码原样
+func reportPickText(play: String, pick: String) -> String {
+    let pk = pick.trimmingCharacters(in: .whitespaces)
+    let pl = play.trimmingCharacters(in: .whitespaces)
+    var prefixes: [String] = []
+    if !pl.isEmpty { prefixes.append(pl) }
+    var sh = pl.replacingOccurrences(of: "\\([+-]\\d+\\)", with: "",
+                                     options: .regularExpression)
+        .trimmingCharacters(in: .whitespaces)
+    if sh == "让球胜平负" { sh = "让球" }
+    if sh == "总进球数" { sh = "进球数" }
+    if !sh.isEmpty, !prefixes.contains(sh) { prefixes.append(sh) }
+    if let r = pl.range(of: "\\([+-]\\d+\\)", options: .regularExpression) {
+        prefixes.append("让球" + String(pl[r]))
+    }
+    prefixes.sort { $0.count > $1.count }
+    for pre in prefixes {
+        if pk.hasPrefix(pre + " "), pk.count > pre.count + 1 {
+            return String(pk.dropFirst(pre.count + 1))
+                .trimmingCharacters(in: .whitespaces)
+        }
+        if pk.hasPrefix(pre), pk.count > pre.count {
+            return String(pk.dropFirst(pre.count))
+                .trimmingCharacters(in: .whitespaces)
+        }
+    }
+    return pk
+}
+
+extension Scheme {
+    /// 报号标题行：玩法(多玩法=混合过关)/过关/倍数/注数金额，不带赔率
+    var reportFoot: String {
+        var plays: [String] = []
+        for p in picks {
+            var sh = p.play.replacingOccurrences(of: "\\([+-]\\d+\\)", with: "",
+                                                 options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
+            if sh.contains("半全场") { sh = "半全场" }
+            else if sh.contains("让球") { sh = "让球" }
+            else if sh == "总进球数" { sh = "进球数" }
+            if !sh.isEmpty, !plays.contains(sh) { plays.append(sh) }
+        }
+        let playName = mode.isTraditional ? mode.rawValue
+            : plays.count > 1 ? "混合过关" : (plays.first ?? mode.rawValue)
+        var parts = [playName]
+        if !pass.isEmpty { parts.append(pass) }
+        if multiple > 1 { parts.append("\(multiple)倍") }
+        parts.append("\(notes)注")
+        parts.append("\(amount)元")
+        return parts.joined(separator: " · ")
+    }
+    var reportTitle: String { "打票报号 · " + reportFoot }
+    /// 复制用报号文本：标题 + 每场一行 + 底部行，不带赔率
+    var reportText: String {
+        var lines = [reportTitle]
+        for p in picks {
+            var line = p.no
+            let play = p.play.replacingOccurrences(of: "\\([+-]\\d+\\)", with: "",
+                                                   options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
+            if !play.isEmpty { line += " " + play }
+            line += " " + reportPickText(play: p.play, pick: p.selection)
+            if !p.match.isEmpty { line += "（\(p.match)）" }
+            lines.append(line)
+        }
+        lines.append(reportFoot)
+        return lines.joined(separator: "\n")
+    }
+}

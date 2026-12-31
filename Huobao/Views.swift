@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UIKit
 
 struct ContentView: View {
     @EnvironmentObject var store: Store
@@ -70,6 +71,8 @@ struct MachineView: View {
     @State private var showPrizeEval = false
     @State private var collapsedGroups: Set<String> = []  // 日期/期号分组折叠
     @State private var manualSavedMsg = ""
+    @State private var lastSavedScheme: Scheme? = nil  // 生成报号用
+    @State private var showReport = false
 
     var body: some View {
         List {
@@ -131,6 +134,8 @@ struct MachineView: View {
                     }
                     Button(saved ? "已保存" : "保存方案") { store.add(s); saved = true }
                         .disabled(saved)
+                    Button("🎟 生成报号") { lastSavedScheme = s; showReport = true }
+                        .foregroundStyle(.red).bold()
                     ShareSchemeButton(scheme: s)
                 }
             }
@@ -174,8 +179,14 @@ struct MachineView: View {
         .alert("方案已保存", isPresented: Binding(
             get: { !manualSavedMsg.isEmpty },
             set: { if !$0 { manualSavedMsg = "" } })) {
+            if lastSavedScheme != nil {
+                Button("🎟 生成报号") { manualSavedMsg = ""; showReport = true }
+            }
             Button("知道了") { manualSavedMsg = "" }
         } message: { Text(manualSavedMsg) }
+        .sheet(isPresented: $showReport) {
+            if let s = lastSavedScheme { ReportView(scheme: s) }
+        }
         .task { await load() }
         .refreshable { await load() }
     }
@@ -813,6 +824,7 @@ struct MachineView: View {
             let s = Scheme(mode: mode, issue: issue, picks: picks, notes: na.0,
                            amount: na.1, multiple: tradMult, source: "手动")
             store.add(s)
+            lastSavedScheme = s
             manualSavedMsg = "\(mode.rawValue) · \(na.0)注 \(na.1)元，已存到我的方案"
         } else {
             let picks = manualSelected.map { m -> Pick in
@@ -834,6 +846,7 @@ struct MachineView: View {
                                           sizes: manualEffectiveSizes),
                            source: "手动")
             store.add(s)
+            lastSavedScheme = s
             manualSavedMsg = "\(mode.rawValue) · \(s.pass) · \(na.0)注 \(na.1)元，已存到我的方案"
         }
     }
@@ -991,6 +1004,10 @@ struct SchemeDetail: View {
             if !scheme.rawText.isEmpty {
                 Section("识别原文") { Text(scheme.rawText).font(.footnote).textSelection(.enabled) }
             }
+            NavigationLink { ReportView(scheme: scheme) } label: {
+                Label("🎟 生成报号", systemImage: "ticket.fill")
+                    .foregroundStyle(.red).bold()
+            }
             ShareSchemeButton(scheme: scheme)
         }.navigationTitle("方案对照")
     }
@@ -1085,6 +1102,82 @@ struct ScanView: View {
                 }
                 busy = false
             }
+        }
+    }
+}
+
+// MARK: - 打票报号（整页黑底报号卡，无简易报号图）
+
+struct ReportView: View {
+    let scheme: Scheme
+    @Environment(\.dismiss) private var dismiss
+    @State private var copied = false
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(alignment: .top) {
+                            Text(scheme.reportTitle).bold().foregroundStyle(.white)
+                                .lineLimit(2).minimumScaleFactor(0.7)
+                            Spacer()
+                            Text("\(scheme.notes)注\(scheme.amount)元").bold()
+                                .foregroundStyle(.yellow)
+                        }.padding(.bottom, 8)
+                        if scheme.picks.isEmpty {
+                            Text("这张方案没解析出逐场选号，去我的方案点开核对。")
+                                .foregroundStyle(.secondary).padding(.vertical, 10)
+                        }
+                        ForEach(Array(scheme.picks.enumerated()), id: \.offset) { i, p in
+                            if i > 0 { Divider().background(Color.gray.opacity(0.5)) }
+                            HStack(spacing: 10) {
+                                Text(p.no.hasPrefix("周") ? p.no : p.no + "场")
+                                    .font(.caption).bold()
+                                    .foregroundStyle(Color(red: 0.58, green: 0.77, blue: 0.99))
+                                    .padding(.horizontal, 8).padding(.vertical, 5)
+                                    .background(Color(red: 0.20, green: 0.25, blue: 0.33))
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                                    .lineLimit(1)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(p.match).bold().foregroundStyle(.white)
+                                        .lineLimit(1).minimumScaleFactor(0.6)
+                                    Text(p.play).font(.caption2)
+                                        .foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                Spacer()
+                                Text(reportPickText(play: p.play, pick: p.selection))
+                                    .font(.title3).bold().foregroundStyle(.yellow)
+                                    .lineLimit(1).minimumScaleFactor(0.5)
+                                    .frame(maxWidth: 160, alignment: .trailing)
+                            }.frame(minHeight: 52)
+                        }
+                        Text(scheme.reportFoot).font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                            .padding(.top, 10)
+                    }
+                    .padding(16)
+                    .background(Color(red: 0.10, green: 0.13, blue: 0.20))
+                    .clipShape(RoundedRectangle(cornerRadius: 20))
+                    HStack(spacing: 8) {
+                        Button(copied ? "已复制" : "📋 复制报号文本") {
+                            UIPasteboard.general.string = scheme.reportText
+                            copied = true
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .background(Color.red).foregroundStyle(.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 16)).bold()
+                        Button("继续选单") { dismiss() }
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .background(Color.green).foregroundStyle(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 16)).bold()
+                    }
+                    Text("报号只是选号参考，不是正式票据；请到线下正规体彩店购票，赔率以出票时为准。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }.padding(16)
+            }
+            .navigationTitle("🎟 打票报号")
+            .toolbar { Button("关闭") { dismiss() } }
         }
     }
 }
