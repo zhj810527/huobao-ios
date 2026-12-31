@@ -255,7 +255,7 @@ struct MachineView: View {
         let sel = manualSelected
         if sel.isEmpty { return "还没选场次，点选项选号" }
         if sel.count > maxMatches(mode: mode) {
-            return "已选\(sel.count)场，超官方上限\(maxMatches(mode: mode))场"
+            return mode == .beidan ? "已选\(sel.count)场，单票最多选\(maxMatches(mode: mode))场，请减场" : "已选\(sel.count)场，超官方上限\(maxMatches(mode: mode))场"
         }
         if mode == .beidan, Set(sel.map { manualPlay($0) }).count > 1 {
             return "北单一张票只能选一种玩法，请清空后重选"

@@ -113,8 +113,10 @@ func pickColor(_ s: String) -> Color {
     return .red
 }
 
-/// 官方规则(与安卓同步): 总场次上限与单注最高关数分开
-func maxMatches(mode: PlayMode) -> Int { mode == .beidan ? 15 : 10 }
+/// 规则(与安卓同步): 总场次上限与单注最高关数分开。竞彩官方总选≤10场;
+/// 北单官方只限单注最高关数(胜平负15/比分3/进球·半全场·上下单双6),
+/// 总选场可超最高关数自由过关(如16场14,15关); app单票最多选20场防注数爆炸
+func maxMatches(mode: PlayMode) -> Int { mode == .beidan ? 20 : 10 }
 func maxPass(mode: PlayMode, play: String) -> Int {
     if mode == .beidan {
         if play.contains("比分") { return 3 }
@@ -177,17 +179,9 @@ func confirmOptions(play: String, mode: PlayMode) -> [String] {
 func calcPassNotes(sizes: Set<Int>, counts: [Int]) -> Int {
     if counts.isEmpty { return 0 }
     if sizes == [1] { return counts.reduce(0, +) }
-    var total = 0
-    for size in sizes where size >= 1 && size <= counts.count {
-        func rec(_ start: Int, _ left: Int, _ prod: Int) {
-            if left == 0 { total += prod; return }
-            for i in start...counts.count - left {
-                rec(i + 1, left - 1, prod * counts[i])
-            }
-        }
-        rec(0, size, 1)
-    }
-    return total
+    var e = [Int](repeating: 0, count: counts.count + 1); e[0] = 1
+    for c in counts { for k in stride(from: counts.count, through: 1, by: -1) { e[k] += e[k - 1] * c } }
+    return sizes.filter { $0 >= 1 && $0 <= counts.count }.reduce(0) { $0 + e[$1] }
 }
 func prizeCap(mode: PlayMode, legs: Int) -> Double {
     if mode == .beidan { return 5_000_000 }
@@ -299,13 +293,14 @@ func prizeEvalRows(mode: PlayMode, sizes: Set<Int>, minOdds: [Double],
         }
         return sizes.filter { $0 <= n }.reduce(0) { $0 + e[$1] } * base * factor
     }
+    // 奖金对赔率单调: 命中h场最小=最小h场, 最大=最大h场, 不枚举全部子集
+    let loSorted = minOdds.sorted(), hiSorted = maxOdds.sorted()
     var rows: [PrizeEvalRow] = []
     for h in stride(from: n, through: minSize, by: -1) {
-        var lo = Double.greatestFiniteMagnitude, hi = 0.0
-        for mask in 0..<(1 << n) where mask.nonzeroBitCount == h {
-            lo = min(lo, subsetPrize(minOdds, mask))
-            hi = max(hi, subsetPrize(maxOdds, mask))
-        }
+        let loMask = (0..<h).reduce(0) { $0 | (1 << $1) }
+        let hiMask = ((n - h)..<n).reduce(0) { $0 | (1 << $1) }
+        let lo = subsetPrize(loSorted, loMask)
+        let hi = subsetPrize(hiSorted, hiMask)
         if hi > 0 { rows.append(PrizeEvalRow(hits: h, lo: lo, hi: hi)) }
     }
     return rows
