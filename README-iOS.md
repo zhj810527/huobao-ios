@@ -59,3 +59,4 @@ SwiftUI 重写核心功能，Bundle ID `com.huobao.football`，显示名「活�
 - 27001未踢误判未中奖串期修复（同步安卓 v1.64）：DataService.traditional(issue:)按期号拉新浪对阵+比分；ResultsView按每个传统方案期号逐期拉入matchesByIssue，matchesFor只认期号完全一致赛果(27001未踢不拿上一期判)，无期号待核对；方案详情同样只传同票期号赛果。iOS本无对照表按钮，无需去。版本 1.64(65)，本机无 swiftc，未做 parse，未经 Xcode 真机构建。
 - 停留自动弹核对页修复（同步安卓 v1.65）：iOS 本无自动核对弹窗；ResultsView.load 捕获 startMode，异步回来时 task 已取消/已切玩法就丢弃旧结果，不再迟到覆盖当前页面。版本 1.65(66)，本机无 swiftc，未做 parse，未经 Xcode 真机构建。
 - 首页我的方案核查+取消对照+标号收紧（同步安卓 v1.66）：SchemesView只从首页进入, .task触发一次核查并弹核对结果sheet(传统彩按期号完全一致、竞彩/北单拉赛果, 从详情返回不重复触发, 离开不迟到弹窗); ResultsView去掉自动拉取, 只下拉手动刷新, 切玩法清旧数据提示刷新; iOS本无图一对照区, 方案详情页保留报号/分享入口; 场次标号/单/已选未选/报号场次等同类小标签内边距全调小背景刚好覆盖文字。版本 1.66(67)，本机无 swiftc，未做 parse，未经 Xcode 真机构建。
+- 半全场官方九宫格（同步安卓 v1.67）：manualPlaySection半全场去掉全场胜/平/负分组, 按confirmOptions官方序半场分行九宫格(胜/胜 胜/平 胜/负 / 平/胜 平/平 平/负 / 负/胜 负/平 负/负), 展示带斜杠(内部选号仍存胜胜), 红框、点选整格变红。版本 1.67(68)，本机无 swiftc，未做 parse，未经 Xcode 真机构建。

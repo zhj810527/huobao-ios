@@ -654,12 +654,11 @@ struct MachineView: View {
                               ("平局比分", opts.filter { scoreGroup($0.label) == 1 }),
                               ("客胜比分", opts.filter { scoreGroup($0.label) == 2 })]
                         .filter { !$0.1.isEmpty }
-                } else if play == "半全场" {
-                    groups = [("全场胜", opts.filter { $0.label.hasSuffix("胜") }),
-                              ("全场平", opts.filter { $0.label.hasSuffix("平") }),
-                              ("全场负", opts.filter { $0.label.hasSuffix("负") })]
-                        .filter { !$0.1.isEmpty }
-                } else { groups = [("", opts)] }
+                } else {
+                    // 半全场官方九宫格按半场分行(胜/胜 胜/平 胜/负…),
+                    // opts已按confirmOptions官方序,不按全场结果分组
+                    groups = [("", opts)]
+                }
                 ForEach(groups, id: \.0) { g in
                     if !g.0.isEmpty {
                         Text(g.0).font(.caption2).bold().foregroundStyle(.secondary)
@@ -671,7 +670,10 @@ struct MachineView: View {
                         ForEach(g.1, id: \.label) { opt in
                             let on = manualSel[m.id]?[play]?.contains(opt.label) ?? false
                             let disp = play == "胜平负" && opt.label == "胜" ? "主胜"
-                                : play == "胜平负" && opt.label == "负" ? "主负" : opt.label
+                                : play == "胜平负" && opt.label == "负" ? "主负"
+                                : play == "半全场" && opt.label.count == 2
+                                    ? opt.label.map(String.init).joined(separator: "/")
+                                    : opt.label
                             Button {
                                 toggleManual(m, play: play, label: opt.label)
                             } label: {
@@ -685,7 +687,8 @@ struct MachineView: View {
                             .foregroundStyle(on ? .white : .primary)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                             .overlay(RoundedRectangle(cornerRadius: 10)
-                                .stroke(Color.gray.opacity(0.3)))
+                                .stroke(play == "半全场" ? Color.red
+                                        : Color.gray.opacity(0.3)))
                         }
                     }
                 }
