@@ -219,3 +219,94 @@ func manualMaxPrize(mode: PlayMode, sizes: Set<Int>, bestOdds: [Double],
     }
     return total
 }
+
+// MARK: - 借鉴澳客（与安卓 v1.53 同步）
+
+/// 日期/期号分组键: 优先开赛日期, 竞彩无日期按星期编号, 北单无日期按期号
+func matchGroupKey(mode: PlayMode, no: String, time: String, issue: String) -> String {
+    if let r = time.range(of: "(?<!\\d)(1[0-2]|0?[1-9])-(3[01]|[12]\\d|0?[1-9])(?!\\d)",
+                          options: .regularExpression) {
+        let md = time[r].split(separator: "-").compactMap { Int($0) }
+        if md.count == 2 { return String(format: "d%02d-%02d", md[0], md[1]) }
+    }
+    if mode == .jingcai, no.hasPrefix("周"), no.count >= 2 { return "w" + String(no.prefix(2)) }
+    if !issue.isEmpty { return "i" + issue }
+    return "x"
+}
+func matchGroupLabel(mode: PlayMode, key: String, count: Int, firstNo: String, issue: String) -> String {
+    if key.hasPrefix("d") {
+        let date = String(key.dropFirst())
+        var wk = ""
+        if firstNo.hasPrefix("周"), firstNo.count >= 2 {
+            wk = String(firstNo.prefix(2)) + " "
+        } else {
+            let md = date.split(separator: "-").compactMap { Int($0) }
+            if md.count == 2 {
+                var cal = Calendar(identifier: .gregorian)
+                cal.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
+                var year = cal.component(.year, from: Date())
+                if md[0] < cal.component(.month, from: Date()) - 6 { year += 1 }
+                if let d = cal.date(from: DateComponents(year: year, month: md[0], day: md[1])) {
+                    wk = "周" + String("日一二三四五六".dropFirst(cal.component(.weekday, from: d) - 1).prefix(1)) + " "
+                }
+            }
+        }
+        return wk + date + (mode == .beidan && !issue.isEmpty ? " · 第\(issue)期" : "")
+            + " · 共\(count)场"
+    }
+    if key.hasPrefix("w") { return String(key.dropFirst()) + " · 共\(count)场" }
+    if key.hasPrefix("i") { return "第" + String(key.dropFirst()) + "期 · 共\(count)场" }
+    return "共\(count)场"
+}
+
+/// 奖金评测行: 命中场次 -> 最小~最大奖金(复式每场赔率区间, 北单x65%, 单注封顶)
+struct PrizeEvalRow: Identifiable {
+    var id: Int { hits }
+    let hits: Int
+    let lo: Double
+    let hi: Double
+}
+func prizeEvalRows(mode: PlayMode, sizes: Set<Int>, minOdds: [Double],
+                   maxOdds: [Double], base: Double) -> [PrizeEvalRow] {
+    let n = minOdds.count
+    guard n > 0, !sizes.isEmpty, base > 0, let minSize = sizes.min() else { return [] }
+    let factor = mode == .beidan ? 0.65 : 1.0
+    func subsetPrize(_ odds: [Double], _ mask: Int) -> Double {
+        for size in sizes {
+            let inside = (0..<n).filter { mask & (1 << $0) != 0 }.map { odds[$0] }
+                .sorted(by: >)
+            if inside.count < size { continue }
+            let prod = inside.prefix(size).reduce(base * factor, *)
+            if prod > prizeCap(mode: mode, legs: size) {
+                var sum = 0.0
+                var sub = mask
+                while sub > 0 {
+                    let pc = sub.nonzeroBitCount
+                    if sizes.contains(pc) {
+                        let pr = (0..<n).filter { sub & (1 << $0) != 0 }
+                            .reduce(base * factor) { $0 * odds[$1] }
+                        sum += min(pr, prizeCap(mode: mode, legs: pc))
+                    }
+                    sub = (sub - 1) & mask
+                }
+                return sum
+            }
+        }
+        var e = [Double](repeating: 0, count: n + 1)
+        e[0] = 1
+        for i in 0..<n where mask & (1 << i) != 0 {
+            for k in stride(from: n, through: 1, by: -1) { e[k] += e[k - 1] * odds[i] }
+        }
+        return sizes.filter { $0 <= n }.reduce(0) { $0 + e[$1] } * base * factor
+    }
+    var rows: [PrizeEvalRow] = []
+    for h in stride(from: n, through: minSize, by: -1) {
+        var lo = Double.greatestFiniteMagnitude, hi = 0.0
+        for mask in 0..<(1 << n) where mask.nonzeroBitCount == h {
+            lo = min(lo, subsetPrize(minOdds, mask))
+            hi = max(hi, subsetPrize(maxOdds, mask))
+        }
+        if hi > 0 { rows.append(PrizeEvalRow(hits: h, lo: lo, hi: hi)) }
+    }
+    return rows
+}

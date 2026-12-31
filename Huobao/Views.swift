@@ -63,6 +63,8 @@ struct MachineView: View {
     @State private var tradSel: [Int: Set<String>] = [:]
     @State private var tradMult = 1
     @State private var showManualDetail = false
+    @State private var showPrizeEval = false
+    @State private var collapsedGroups: Set<String> = []  // 日期/期号分组折叠
     @State private var manualSavedMsg = ""
 
     var body: some View {
@@ -128,6 +130,7 @@ struct MachineView: View {
                     ShareSchemeButton(scheme: s)
                 }
             }
+            if mode.isTraditional {
             Section("对阵（\(matches.count)场）") {
                 ForEach(matches) { m in
                     HStack {
@@ -149,11 +152,15 @@ struct MachineView: View {
                     }
                 }
             }
+            } else {
+                groupedSections(matches, manual: false)
+            }
             }
         }
         .navigationTitle(manual ? "\(mode.rawValue)手动选单" : "\(mode.rawValue)机选")
         .safeAreaInset(edge: .bottom) { if manual { manualBar } }
         .sheet(isPresented: $showManualDetail) { manualDetailView }
+        .sheet(isPresented: $showPrizeEval) { prizeEvalView }
         .alert("方案已保存", isPresented: Binding(
             get: { !manualSavedMsg.isEmpty },
             set: { if !$0 { manualSavedMsg = "" } })) {
@@ -301,9 +308,140 @@ struct MachineView: View {
                                       : "北单一张票只选一种玩法，可复式多选")
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            Section("在售场次（\(onSaleMatches.count)场）") {
-                ForEach(onSaleMatches) { m in manualCard(m) }
+            groupedSections(onSaleMatches, manual: true)
+        }
+    }
+
+
+    // MARK: - 日期/期号分组折叠（借鉴澳客，与安卓 v1.53 同步）
+
+    func groupedMatches(_ list: [MatchItem]) -> [(String, [MatchItem])] {
+        var order: [String] = []
+        var map: [String: [MatchItem]] = [:]
+        for m in list {
+            let k = matchGroupKey(mode: mode, no: m.no, time: m.time, issue: issue)
+            if map[k] == nil { order.append(k) }
+            map[k, default: []].append(m)
+        }
+        return order.map { ($0, map[$0] ?? []) }
+    }
+
+    @ViewBuilder
+    func groupedSections(_ list: [MatchItem], manual: Bool) -> some View {
+        ForEach(Array(groupedMatches(list).enumerated()), id: \.offset) { _, g in
+            Section {
+                if !collapsedGroups.contains(g.0) {
+                    if manual {
+                        ForEach(g.1) { m in manualCard(m) }
+                    } else {
+                        ForEach(g.1) { m in machineRow(m) }
+                    }
+                }
+            } header: {
+                let picked = g.1.filter {
+                    manual ? manualCount($0) > 0 : fixed.contains($0.id)
+                }.count
+                Button {
+                    if collapsedGroups.contains(g.0) { collapsedGroups.remove(g.0) }
+                    else { collapsedGroups.insert(g.0) }
+                } label: {
+                    HStack {
+                        Text(matchGroupLabel(mode: mode, key: g.0, count: g.1.count,
+                                             firstNo: g.1.first?.no ?? "", issue: issue)
+                             + (picked > 0 ? (manual ? " · 已选" : " · 已勾") + "\(picked)场" : ""))
+                            .bold()
+                        Spacer()
+                        Text(collapsedGroups.contains(g.0) ? "展开 ▾" : "收起 ▴")
+                    }
+                    .frame(minHeight: 44)
+                }
             }
+        }
+    }
+
+    func machineRow(_ m: MatchItem) -> some View {
+        HStack {
+            Button {
+                if fixed.contains(m.id) { fixed.remove(m.id) } else { fixed.insert(m.id) }
+            } label: {
+                Image(systemName: fixed.contains(m.id) ? "checkmark.square.fill" : "square")
+                    .foregroundStyle(fixed.contains(m.id) ? mode.color : .secondary)
+            }.buttonStyle(.plain)
+            Text(m.no).font(.caption).bold().padding(.horizontal, 8).padding(.vertical, 4)
+                .background(mode.color).foregroundStyle(.white).clipShape(Capsule())
+            if mode == .jingcai && m.single {
+                Text("单").font(.caption).bold()
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(Color.red).foregroundStyle(.white).clipShape(Capsule())
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(m.title).lineLimit(1).minimumScaleFactor(0.6)
+                Text("\(m.league)\(m.time.isEmpty ? "" : " · \(m.time)")")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer()
+            if !m.score.isEmpty { Text(m.score).bold() }
+        }
+    }
+
+    // MARK: - 奖金评测（借鉴澳客）
+
+    var manualOddsRange: ([Double], [Double])? {
+        var mins: [Double] = [], maxs: [Double] = []
+        for m in manualSelected {
+            let play = manualPlay(m)
+            let picks = manualSel[m.id]?[play] ?? []
+            let odds = (m.plays[play] ?? []).filter { picks.contains($0.label) }
+                .compactMap { Double($0.odds) }
+            guard let lo = odds.min(), let hi = odds.max() else { return nil }
+            mins.append(lo); maxs.append(hi)
+        }
+        return (mins, maxs)
+    }
+
+    var prizeEvalView: some View {
+        NavigationStack {
+            List {
+                if manualSelected.isEmpty {
+                    Text("还没选号，先选场次再评测")
+                } else if let range = manualOddsRange {
+                    Text(mode == .beidan
+                         ? "北单奖金按固定奖金的65%计算，单注最高奖金限额500万元"
+                         : "单场投注，单注最高奖金限额10万元；2场和3场过关投注，单注最高奖金限额20万元。4场和5场过关投注，单注最高奖金限额50万元。6场和6场以上过关投注，单注最高奖金限额100万元")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    HStack {
+                        Text("命中场次").bold().frame(maxWidth: .infinity, alignment: .leading)
+                        Text("最小奖金").bold().frame(maxWidth: .infinity)
+                        Text("~").frame(width: 20)
+                        Text("最大奖金").bold().frame(maxWidth: .infinity)
+                    }
+                    ForEach(prizeEvalRows(mode: mode, sizes: manualEffectiveSizes,
+                                          minOdds: range.0, maxOdds: range.1,
+                                          base: 2.0 * Double(manualMult))) { r in
+                        HStack {
+                            Text("\(r.hits)").frame(maxWidth: .infinity, alignment: .leading)
+                            Text(String(format: "%.2f", r.lo)).bold().foregroundStyle(.red)
+                                .frame(maxWidth: .infinity)
+                            Text("~").frame(width: 20)
+                            Text(String(format: "%.2f", r.hi)).bold().foregroundStyle(.red)
+                                .frame(maxWidth: .infinity)
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    let na = manualNotesAmount
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(passType(fields: manualSelected.count, sizes: manualEffectiveSizes)) · \(manualMult)倍 · \(na.0)注")
+                        Text("金额：\(na.1)元")
+                        if manualPrize > 0 {
+                            Text("最高奖：\(String(format: "%.2f", manualPrize))元")
+                        }
+                    }
+                } else {
+                    Text("赔率未同步，无法评测奖金，以票面为准")
+                }
+            }
+            .navigationTitle("奖金评测")
+            .toolbar { Button("知道了") { showPrizeEval = false } }
         }
     }
 
@@ -312,7 +450,13 @@ struct MachineView: View {
             HStack(spacing: 6) {
                 Text(m.no).font(.caption).bold().padding(.horizontal, 8).padding(.vertical, 4)
                     .background(mode.color).foregroundStyle(.white).clipShape(Capsule())
-                Text("\(m.league)\(m.time.isEmpty ? "" : " · \(m.time)")\(m.single ? " · 单关" : "")")
+                if mode == .jingcai && m.single {
+                    Text("单").font(.caption).bold()
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .background(Color.red).foregroundStyle(.white)
+                        .clipShape(Capsule())
+                }
+                Text("\(m.league)\(m.time.isEmpty ? "" : " · \(m.time)")")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 Spacer()
                 let cnt = manualCount(m)
@@ -456,7 +600,11 @@ struct MachineView: View {
                 }
                 Spacer()
                 if !mode.isTraditional {
-                    Button("查看明细 ›") { showManualDetail = true }.bold()
+                    VStack(alignment: .trailing, spacing: 6) {
+                        Button("查看明细 ›") { showManualDetail = true }.bold()
+                        Button("奖金评测 ›") { showPrizeEval = true }.bold()
+                            .foregroundStyle(.yellow)
+                    }
                 }
             }
             if !mode.isTraditional {
