@@ -1071,7 +1071,7 @@ struct ScanView: View {
     @EnvironmentObject var store: Store
     @State private var item: PhotosPickerItem?
     @State private var text = ""
-    @State private var scheme: Scheme?
+    @State private var schemes: [Scheme] = []
     @State private var busy = false
     var body: some View {
         List {
@@ -1079,11 +1079,26 @@ struct ScanView: View {
                 Label("从相册选票面照片", systemImage: "photo.on.rectangle")
             }
             if busy { ProgressView("识别中…") }
-            if let s = scheme {
-                Section("识别结果（保存前请核对）") {
-                    Text("玩法 \(s.mode.rawValue) · 期号 \(s.issue.isEmpty ? "未识别" : s.issue) · \(s.notes)注 \(s.amount)元")
-                    ForEach(s.picks) { p in Text("\(p.no) \(p.selection)") }
-                    Button("保存方案") { store.add(s); scheme = nil }
+            if !schemes.isEmpty {
+                Section(schemes.count > 1
+                        ? "识别到 \(schemes.count) 张票（逐张核对保存）"
+                        : "识别结果（保存前请核对）") {
+                    ForEach(schemes) { s in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("玩法 \(s.mode.rawValue) · 期号 \(s.issue.isEmpty ? "未识别" : s.issue) · \(s.notes)注 \(s.amount)元")
+                            ForEach(s.picks) { p in Text("\(p.no) \(p.selection)") }
+                            Button("保存这张") {
+                                store.add(s)
+                                schemes.removeAll { $0.id == s.id }
+                            }
+                        }
+                    }
+                    if schemes.count > 1 {
+                        Button("全部保存") {
+                            schemes.forEach { store.add($0) }
+                            schemes = []
+                        }
+                    }
                 }
             }
             if !text.isEmpty {
@@ -1098,7 +1113,7 @@ struct ScanView: View {
                 if let data = try? await new.loadTransferable(type: Data.self),
                    let img = UIImage(data: data) {
                     text = await OCRService.recognize(img)
-                    scheme = OCRService.parseTicket(text)
+                    schemes = OCRService.parseTickets(text)
                 }
                 busy = false
             }
