@@ -57,7 +57,11 @@ struct MachineView: View {
     @State private var manual = false
     @State private var manualFilter = "混合过关"
     @State private var manualSel: [String: [String: Set<String>]] = [:]
-    @State private var manualExpanded: Set<String> = []
+    @State private var moreMatch: MatchItem? = nil   // 更多玩法弹窗(澳客式一页)
+    @State private var moreSnapshot: [String: Set<String>]? = nil // 打开弹窗前本场选号, 取消回退
+    @State private var moreConfirmed = false
+    @State private var moreSnapshotMatch: MatchItem? = nil
+    @State private var moreCollapsed: Set<String> = []  // 弹窗每节收缩状态
     @State private var manualPassSizes: Set<Int> = [2]
     @State private var manualMult = 1
     @State private var tradSel: [Int: Set<String>] = [:]
@@ -161,6 +165,12 @@ struct MachineView: View {
         .safeAreaInset(edge: .bottom) { if manual { manualBar } }
         .sheet(isPresented: $showManualDetail) { manualDetailView }
         .sheet(isPresented: $showPrizeEval) { prizeEvalView }
+        .sheet(item: $moreMatch, onDismiss: {
+            if !moreConfirmed, let m = moreSnapshotMatch {
+                manualSel[m.id] = (moreSnapshot?.isEmpty ?? true) ? nil : moreSnapshot
+            }
+            moreSnapshot = nil; moreSnapshotMatch = nil; moreConfirmed = false
+        }) { m in morePlaysView(m) }
         .alert("方案已保存", isPresented: Binding(
             get: { !manualSavedMsg.isEmpty },
             set: { if !$0 { manualSavedMsg = "" } })) {
@@ -483,9 +493,12 @@ struct MachineView: View {
                                               rowLabel: "\(m.handicap > 0 ? "+" : "")\(m.handicap)")
                         }
                     }
-                    Button(manualExpanded.contains(m.id) ? "收\n起" : "更\n多\n玩\n法") {
-                        if manualExpanded.contains(m.id) { manualExpanded.remove(m.id) }
-                        else { manualExpanded.insert(m.id) }
+                    Button("更\n多\n玩\n法") {
+                        moreSnapshot = manualSel[m.id]
+                        moreSnapshotMatch = m
+                        moreConfirmed = false
+                        moreCollapsed = []
+                        moreMatch = m
                     }
                     .font(.caption2).bold().foregroundStyle(mode.color)
                     .frame(width: 38).frame(maxHeight: .infinity)
@@ -493,11 +506,6 @@ struct MachineView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8)
                         .stroke(Color.gray.opacity(0.3)))
-                }
-                if manualExpanded.contains(m.id) {
-                    ForEach(["比分", "进球数", "半全场"], id: \.self) { pl in
-                        if m.plays[pl] != nil { manualPlaySection(m, play: pl) }
-                    }
                 }
             } else {
                 manualPlaySection(m, play: manualFilter)
@@ -508,15 +516,100 @@ struct MachineView: View {
         .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 
+    // 更多玩法弹窗(澳客式一页): 顶部胜平负/让球两行, 下面比分/总进球/半全场
+    // (北单再加上下单双)一页; 每节标题右红色已选n, 点标题收缩展开;
+    // 底部确定(左红宽)保留/取消(右)回退, 下滑关闭同取消
+    func dialogSectionHeader(_ title: String, selected: Int, key: String) -> some View {
+        Button {
+            if moreCollapsed.contains(key) { moreCollapsed.remove(key) }
+            else { moreCollapsed.insert(key) }
+        } label: {
+            HStack {
+                Text(title).bold().foregroundStyle(.primary)
+                Spacer()
+                if selected > 0 {
+                    Text("已选\(selected)").bold().foregroundStyle(.red)
+                }
+                Text(moreCollapsed.contains(key) ? "▼" : "▲")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(width: 28)
+            }
+            .frame(minHeight: 40)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    func morePlaysView(_ m: MatchItem) -> some View {
+        VStack(spacing: 6) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(m.title).bold().lineLimit(1).minimumScaleFactor(0.6)
+                    Text("\(m.no) · \(m.league)\(m.time.isEmpty ? "" : " · \(m.time)") · 更多玩法")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+                Button("✕") { moreMatch = nil }
+                    .font(.headline).foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    if m.plays["胜平负"] != nil || m.plays["让球"] != nil {
+                        dialogSectionHeader("胜平负",
+                            selected: (manualSel[m.id]?["胜平负"]?.count ?? 0)
+                                + (manualSel[m.id]?["让球"]?.count ?? 0),
+                            key: "胜平负")
+                        if !moreCollapsed.contains("胜平负") {
+                            if m.plays["胜平负"] != nil {
+                                manualPlaySection(m, play: "胜平负", rowLabel: "0")
+                            }
+                            if m.plays["让球"] != nil {
+                                manualPlaySection(m, play: "让球",
+                                    rowLabel: "\(m.handicap > 0 ? "+" : "")\(m.handicap)")
+                            }
+                        }
+                    }
+                    ForEach(mode == .beidan
+                            ? ["比分", "进球数", "半全场", "上下单双"]
+                            : ["比分", "进球数", "半全场"], id: \.self) { pl in
+                        dialogSectionHeader(manualSectionTitle(m, pl),
+                            selected: manualSel[m.id]?[pl]?.count ?? 0, key: pl)
+                        if !moreCollapsed.contains(pl) {
+                            manualPlaySection(m, play: pl, hideTitle: true)
+                        }
+                    }
+                }.padding(.bottom, 6)
+            }
+            HStack(spacing: 8) {
+                Button("确定") { moreConfirmed = true; moreMatch = nil }
+                    .frame(maxWidth: .infinity).frame(height: 44)
+                    .background(Color.red).foregroundStyle(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 12)).bold()
+                Button("取消") { moreMatch = nil }
+                    .frame(maxWidth: .infinity).frame(height: 44)
+                    .background(Color.white)
+                    .foregroundStyle(Color(red: 0.07, green: 0.18, blue: 0.32))
+                    .clipShape(RoundedRectangle(cornerRadius: 12)).bold()
+                    .overlay(RoundedRectangle(cornerRadius: 12)
+                        .stroke(Color.gray.opacity(0.35)))
+            }
+        }
+        .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 10)
+        .presentationDetents([.large])
+    }
+
     func manualSectionTitle(_ m: MatchItem, _ play: String) -> String {
         if play == "让球" || (play == "胜平负" && mode == .beidan && m.handicap != 0) {
             return "让球胜平负（\(m.handicap > 0 ? "+" : "")\(m.handicap)）"
         }
+        if play == "进球数" { return "总进球" }
         return play
     }
 
     func manualPlaySection(_ m: MatchItem, play: String,
-                           rowLabel: String? = nil) -> some View {
+                           rowLabel: String? = nil,
+                           hideTitle: Bool = false) -> some View {
         HStack(alignment: .center, spacing: 3) {
             if let rowLabel {
                 Text(rowLabel).font(.caption).bold()
@@ -524,7 +617,7 @@ struct MachineView: View {
                     .frame(width: 24)
             }
             VStack(alignment: .leading, spacing: 3) {
-            if rowLabel == nil {
+            if rowLabel == nil && !hideTitle {
                 Text(manualSectionTitle(m, play)).font(.caption).bold()
                     .foregroundStyle(.secondary)
             }
