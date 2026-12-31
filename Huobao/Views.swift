@@ -329,6 +329,7 @@ struct MachineView: View {
                     }
                 }
             }
+            Section { singleLegend }
             groupedSections(onSaleMatches, manual: true)
         }
     }
@@ -576,6 +577,7 @@ struct MachineView: View {
                     .font(.headline).foregroundStyle(.secondary)
                     .frame(width: 44, height: 44)
             }
+            singleLegend
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
                     if m.plays["胜平负"] != nil || m.plays["让球"] != nil {
@@ -620,6 +622,28 @@ struct MachineView: View {
         }
         .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 10)
         .presentationDetents([.large])
+    }
+
+    // 官方红蓝框: 红框=可买单关, 蓝框=禁止单关(只能串关)。
+    // 竞彩比分/总进球/半全场每场可单关恒红; 胜平负/让球仅官方标「单」场次红, 没标蓝;
+    // 北单全部玩法可单关恒红。
+    func singleStrokeColor(_ m: MatchItem, play: String) -> Color {
+        if mode == .beidan { return .red }
+        if ["比分", "进球数", "半全场"].contains(play) { return .red }
+        return m.single ? .red : Color(red: 0.15, green: 0.39, blue: 0.92)
+    }
+
+    var singleLegend: some View {
+        HStack(spacing: 4) {
+            RoundedRectangle(cornerRadius: 4).stroke(Color.red)
+                .frame(width: 18, height: 12)
+            Text("红框可买单关").font(.caption2).foregroundStyle(.secondary)
+            RoundedRectangle(cornerRadius: 4)
+                .stroke(Color(red: 0.15, green: 0.39, blue: 0.92))
+                .frame(width: 18, height: 12).padding(.leading, 10)
+            Text("蓝框禁止单关（只能串关）").font(.caption2).foregroundStyle(.secondary)
+            Spacer()
+        }
     }
 
     func manualSectionTitle(_ m: MatchItem, _ play: String) -> String {
@@ -687,8 +711,7 @@ struct MachineView: View {
                             .foregroundStyle(on ? .white : .primary)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                             .overlay(RoundedRectangle(cornerRadius: 10)
-                                .stroke(play == "半全场" ? Color.red
-                                        : Color.gray.opacity(0.3)))
+                                .stroke(singleStrokeColor(m, play: play)))
                         }
                     }
                 }
