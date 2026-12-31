@@ -275,7 +275,7 @@ struct MachineView: View {
             Section("逐场点 3/1/0，可双选三选") {
                 ForEach(Array(onSaleMatches.enumerated()), id: \.element.id) { i, m in
                     HStack(spacing: 6) {
-                        Text(m.no).font(.caption).bold()
+                        Text(m.no).font(.caption)
                             .frame(width: 40, height: 40)
                             .background(mode.color).foregroundStyle(.white)
                             .clipShape(Capsule())
@@ -388,7 +388,7 @@ struct MachineView: View {
                 Image(systemName: fixed.contains(m.id) ? "checkmark.square.fill" : "square")
                     .foregroundStyle(fixed.contains(m.id) ? mode.color : .secondary)
             }.buttonStyle(.plain)
-            Text(m.no).font(.caption).bold().padding(.horizontal, 8).padding(.vertical, 4)
+            Text(fieldLabelDisplay(m.no, mode: mode)).font(.caption).padding(.horizontal, 8).padding(.vertical, 4)
                 .background(mode.color).foregroundStyle(.white).clipShape(Capsule())
             if mode == .jingcai && m.single {
                 Text("单").font(.caption).bold()
@@ -396,7 +396,13 @@ struct MachineView: View {
                     .background(Color.red).foregroundStyle(.white).clipShape(Capsule())
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(m.title).lineLimit(1).minimumScaleFactor(0.6)
+                HStack(spacing: 0) {
+                    Text(m.home).bold().frame(maxWidth: .infinity, alignment: .center)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                    Text("vs").font(.caption).foregroundStyle(.secondary).frame(width: 30)
+                    Text(m.away).bold().frame(maxWidth: .infinity, alignment: .center)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                }
                 Text("\(m.league)\(m.time.isEmpty ? "" : " · \(m.time)")")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
@@ -469,7 +475,7 @@ struct MachineView: View {
     func manualCard(_ m: MatchItem) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 5) {
-                Text(m.no).font(.caption).bold().padding(.horizontal, 8).padding(.vertical, 4)
+                Text(fieldLabelDisplay(m.no, mode: mode)).font(.caption).padding(.horizontal, 8).padding(.vertical, 4)
                     .background(mode.color).foregroundStyle(.white).clipShape(Capsule())
                 if mode == .jingcai && m.single {
                     Text("单").font(.caption).bold()
@@ -486,11 +492,11 @@ struct MachineView: View {
                     .background(cnt > 0 ? Color.red : Color.gray.opacity(0.6))
                     .foregroundStyle(.white).clipShape(Capsule())
             }
-            HStack {
-                Text(m.home).bold().frame(maxWidth: .infinity, alignment: .trailing)
+            HStack(spacing: 0) {
+                Text(m.home).bold().frame(maxWidth: .infinity, alignment: .center)
                     .lineLimit(1).minimumScaleFactor(0.6)
-                Text("vs").font(.caption).foregroundStyle(.secondary)
-                Text(m.away).bold().frame(maxWidth: .infinity, alignment: .leading)
+                Text("vs").font(.caption).foregroundStyle(.secondary).frame(width: 30)
+                Text(m.away).bold().frame(maxWidth: .infinity, alignment: .center)
                     .lineLimit(1).minimumScaleFactor(0.6)
             }
             if manualFilter == "混合过关" {
@@ -555,8 +561,14 @@ struct MachineView: View {
         VStack(spacing: 6) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(m.title).bold().lineLimit(1).minimumScaleFactor(0.6)
-                    Text("\(m.no) · \(m.league)\(m.time.isEmpty ? "" : " · \(m.time)") · 更多玩法")
+                    HStack(spacing: 0) {
+                        Text(m.home).bold().frame(maxWidth: .infinity, alignment: .center)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                        Text("vs").font(.caption).foregroundStyle(.secondary).frame(width: 30)
+                        Text(m.away).bold().frame(maxWidth: .infinity, alignment: .center)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                    }
+                    Text("\(fieldLabelDisplay(m.no, mode: mode)) · \(m.league)\(m.time.isEmpty ? "" : " · \(m.time)") · 更多玩法")
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()

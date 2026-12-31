@@ -407,3 +407,14 @@ extension Scheme {
         return lines.joined(separator: "\n")
     }
 }
+
+/// 场次标号展示(同步安卓v1.62): 竞彩/北单补三位(001/周五001)，任九胜负彩不变；标号非粗体
+func fieldLabelDisplay(_ no: String, mode: PlayMode) -> String {
+    let t = no.trimmingCharacters(in: .whitespaces)
+    guard mode == .jingcai || mode == .beidan else { return t }
+    var prefix = t, digits = "", suffix = ""
+    if prefix.hasSuffix("场") { suffix = "场"; prefix = String(prefix.dropLast()) }
+    while let last = prefix.last, last.isNumber { digits = String(last) + digits; prefix = String(prefix.dropLast()) }
+    guard let n = Int(digits) else { return t }
+    return prefix + String(format: "%03d", n) + suffix
+}
