@@ -17,10 +17,18 @@ enum PlayMode: String, Codable, CaseIterable, Identifiable {
     }
     var icon: String {
         switch self {
-        case .renjiu: return "target"
+        case .renjiu: return "9.circle.fill"
         case .shengfucai: return "trophy.fill"
         case .jingcai: return "soccerball"
-        case .beidan: return "dice.fill"
+        case .beidan: return "seal.fill"
+        }
+    }
+    var homeIconText: String {
+        switch self {
+        case .renjiu: return "9✓"
+        case .shengfucai: return "🏆"
+        case .jingcai: return "⚽"
+        case .beidan: return "单"
         }
     }
     var isTraditional: Bool { self == .renjiu || self == .shengfucai }
