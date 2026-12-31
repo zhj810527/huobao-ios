@@ -286,8 +286,8 @@ struct MachineView: View {
                             .buttonStyle(.plain)
                             .background(on ? Color.red : Color.white)
                             .foregroundStyle(on ? .white : pickColor(o.0))
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
-                            .overlay(RoundedRectangle(cornerRadius: 10)
+                            .clipShape(RoundedRectangle(cornerRadius: 7))
+                            .overlay(RoundedRectangle(cornerRadius: 7)
                                 .stroke(Color.gray.opacity(0.3)))
                         }
                     }
@@ -296,17 +296,17 @@ struct MachineView: View {
         } else {
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         ForEach(manualTabs(mode: mode), id: \.self) { t in
                             Button(t) { manualFilter = t }
-                                .buttonStyle(.bordered)
-                                .tint(manualFilter == t ? mode.color : .gray)
+                                .font(.caption).bold()
+                                .padding(.horizontal, 12).frame(height: 30)
+                                .background(manualFilter == t ? mode.color : Color.gray.opacity(0.15))
+                                .foregroundStyle(manualFilter == t ? .white : .secondary)
+                                .clipShape(Capsule())
                         }
                     }
                 }
-                Text(mode == .jingcai ? "每场只选一种玩法，可复式多选；点「展开」选比分/进球数/半全场"
-                                      : "北单一张票只选一种玩法，可复式多选")
-                    .font(.footnote).foregroundStyle(.secondary)
             }
             groupedSections(onSaleMatches, manual: true)
         }
@@ -353,7 +353,7 @@ struct MachineView: View {
                         Spacer()
                         Text(collapsedGroups.contains(g.0) ? "展开 ▾" : "收起 ▴")
                     }
-                    .frame(minHeight: 44)
+                    .frame(minHeight: 34)
                 }
             }
         }
@@ -446,8 +446,8 @@ struct MachineView: View {
     }
 
     func manualCard(_ m: MatchItem) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 5) {
                 Text(m.no).font(.caption).bold().padding(.horizontal, 8).padding(.vertical, 4)
                     .background(mode.color).foregroundStyle(.white).clipShape(Capsule())
                 if mode == .jingcai && m.single {
@@ -464,12 +464,6 @@ struct MachineView: View {
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(cnt > 0 ? Color.red : Color.gray.opacity(0.6))
                     .foregroundStyle(.white).clipShape(Capsule())
-                if manualFilter == "混合过关" {
-                    Button(manualExpanded.contains(m.id) ? "收起 ▴" : "展开 ▾") {
-                        if manualExpanded.contains(m.id) { manualExpanded.remove(m.id) }
-                        else { manualExpanded.insert(m.id) }
-                    }.font(.caption).bold()
-                }
             }
             HStack {
                 Text(m.home).bold().frame(maxWidth: .infinity, alignment: .trailing)
@@ -479,8 +473,27 @@ struct MachineView: View {
                     .lineLimit(1).minimumScaleFactor(0.6)
             }
             if manualFilter == "混合过关" {
-                if m.plays["胜平负"] != nil { manualPlaySection(m, play: "胜平负") }
-                if m.plays["让球"] != nil { manualPlaySection(m, play: "让球") }
+                HStack(alignment: .top, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        if m.plays["胜平负"] != nil {
+                            manualPlaySection(m, play: "胜平负", rowLabel: "0")
+                        }
+                        if m.plays["让球"] != nil {
+                            manualPlaySection(m, play: "让球",
+                                              rowLabel: "\(m.handicap > 0 ? "+" : "")\(m.handicap)")
+                        }
+                    }
+                    Button(manualExpanded.contains(m.id) ? "收\n起" : "更\n多\n玩\n法") {
+                        if manualExpanded.contains(m.id) { manualExpanded.remove(m.id) }
+                        else { manualExpanded.insert(m.id) }
+                    }
+                    .font(.caption2).bold().foregroundStyle(mode.color)
+                    .frame(width: 38).frame(maxHeight: .infinity)
+                    .background(Color.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8)
+                        .stroke(Color.gray.opacity(0.3)))
+                }
                 if manualExpanded.contains(m.id) {
                     ForEach(["比分", "进球数", "半全场"], id: \.self) { pl in
                         if m.plays[pl] != nil { manualPlaySection(m, play: pl) }
@@ -490,9 +503,9 @@ struct MachineView: View {
                 manualPlaySection(m, play: manualFilter)
             }
         }
-        .padding(10)
+        .padding(7)
         .background(Color.gray.opacity(0.06))
-        .clipShape(RoundedRectangle(cornerRadius: 14))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 
     func manualSectionTitle(_ m: MatchItem, _ play: String) -> String {
@@ -502,9 +515,19 @@ struct MachineView: View {
         return play
     }
 
-    func manualPlaySection(_ m: MatchItem, play: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(manualSectionTitle(m, play)).font(.caption).bold().foregroundStyle(.secondary)
+    func manualPlaySection(_ m: MatchItem, play: String,
+                           rowLabel: String? = nil) -> some View {
+        HStack(alignment: .center, spacing: 3) {
+            if let rowLabel {
+                Text(rowLabel).font(.caption).bold()
+                    .foregroundStyle(rowLabel == "0" ? .secondary : .red)
+                    .frame(width: 24)
+            }
+            VStack(alignment: .leading, spacing: 3) {
+            if rowLabel == nil {
+                Text(manualSectionTitle(m, play)).font(.caption).bold()
+                    .foregroundStyle(.secondary)
+            }
             if let raw = m.plays[play], !raw.isEmpty {
                 let order = confirmOptions(play: play, mode: mode)
                 let opts = order.compactMap { o in raw.first { $0.label == o } }
@@ -525,10 +548,10 @@ struct MachineView: View {
                     if !g.0.isEmpty {
                         Text(g.0).font(.caption2).bold().foregroundStyle(.secondary)
                     }
-                    let perRow = (play == "比分" || play == "进球数") ? 4
+                    let perRow = play == "比分" ? 5 : play == "进球数" ? 4
                         : play == "上下单双" ? 2 : 3
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6),
-                                             count: perRow), spacing: 6) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4),
+                                             count: perRow), spacing: 4) {
                         ForEach(g.1, id: \.label) { opt in
                             let on = manualSel[m.id]?[play]?.contains(opt.label) ?? false
                             let disp = play == "胜平负" && opt.label == "胜" ? "主胜"
@@ -537,9 +560,9 @@ struct MachineView: View {
                                 toggleManual(m, play: play, label: opt.label)
                             } label: {
                                 VStack(spacing: 0) {
-                                    Text(disp).bold().font(.callout)
+                                    Text(disp).bold().font(.caption)
                                     if !opt.odds.isEmpty { Text(opt.odds).font(.caption2) }
-                                }.frame(maxWidth: .infinity, minHeight: 50)
+                                }.frame(maxWidth: .infinity, minHeight: 34)
                             }
                             .buttonStyle(.plain)
                             .background(on ? Color.red : Color.white)
@@ -552,6 +575,7 @@ struct MachineView: View {
                 }
             } else {
                 Text("该玩法未开售/赔率未同步").font(.caption).foregroundStyle(.secondary)
+            }
             }
         }
     }
@@ -585,25 +609,21 @@ struct MachineView: View {
         let n = mode.isTraditional
             ? tradSel.values.filter { !$0.isEmpty }.count : manualSelected.count
         let err = manualError
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 8) {
                 Text("\(n) 已选").bold().padding(.horizontal, 10).padding(.vertical, 5)
                     .background(Color.red).foregroundStyle(.white).clipShape(Capsule())
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("共计：\(na.0) 注 \(na.1) 元").bold()
-                    if !mode.isTraditional {
-                        Text(manualPrize > 0
-                             ? "理论最高奖金：\(String(format: "%.2f", manualPrize))元"
-                             : n > 0 ? "赔率未同步，奖金以票面为准" : "")
-                            .font(.caption)
-                    }
-                }
+                Text("\(na.0)注 \(na.1)元" + (!mode.isTraditional && manualPrize > 0
+                     ? " · 最高奖\(String(format: "%.2f", manualPrize))元"
+                     : !mode.isTraditional && n > 0 ? " · 赔率未同步" : ""))
+                    .bold().font(.callout).lineLimit(1).minimumScaleFactor(0.7)
                 Spacer()
                 if !mode.isTraditional {
-                    VStack(alignment: .trailing, spacing: 6) {
-                        Button("查看明细 ›") { showManualDetail = true }.bold()
-                        Button("奖金评测 ›") { showPrizeEval = true }.bold()
-                            .foregroundStyle(.yellow)
+                    HStack(spacing: 8) {
+                        Button("明细 ›") { showManualDetail = true }
+                            .font(.caption).bold()
+                        Button("奖金评测 ›") { showPrizeEval = true }
+                            .font(.caption).bold().foregroundStyle(.yellow)
                     }
                 }
             }
@@ -619,7 +639,7 @@ struct MachineView: View {
                                 } else { sizes.insert(k) }
                                 manualPassSizes = sizes
                             }
-                            .frame(width: 64, height: 44)
+                            .frame(width: 54, height: 34)
                             .background(on ? Color.red : Color.white)
                             .foregroundStyle(on ? .white : Color(red: 0.07, green: 0.18, blue: 0.32))
                             .clipShape(RoundedRectangle(cornerRadius: 10)).bold()
@@ -639,19 +659,19 @@ struct MachineView: View {
                 Button("清空") {
                     if mode.isTraditional { tradSel = [:] } else { manualSel = [:] }
                 }
-                .frame(maxWidth: .infinity, minHeight: 48)
+                .frame(maxWidth: .infinity, minHeight: 40)
                 .background(Color.white)
                 .foregroundStyle(Color(red: 0.07, green: 0.18, blue: 0.32))
                 .clipShape(RoundedRectangle(cornerRadius: 12)).bold()
                 Button("确定") { confirmManual() }
-                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .frame(maxWidth: .infinity, minHeight: 40)
                     .background(err.isEmpty ? Color.red : Color.gray)
                     .foregroundStyle(.white)
                     .clipShape(RoundedRectangle(cornerRadius: 12)).bold()
                     .disabled(!err.isEmpty)
             }
         }
-        .padding(14)
+        .padding(.horizontal, 10).padding(.vertical, 7)
         .background(Color(red: 0.07, green: 0.18, blue: 0.32))
         .foregroundStyle(.white)
     }
