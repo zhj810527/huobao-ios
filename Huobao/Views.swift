@@ -1121,64 +1121,72 @@ struct ScanView: View {
     }
 }
 
-// MARK: - 打票报号（整页黑底报号卡，无简易报号图）
+// MARK: - 打票报号（整页黑底报号卡，同步安卓 v1.60）
+
+/// 黑底报号卡：标题带玩法/过关（单关 二串一）/倍数/注数金额只出现一次，
+/// 每场一行场次左/队名玩法中/选号金色大字右，不带赔率
+struct ReportCard: View {
+    let scheme: Scheme
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(scheme.reportTitle).bold().foregroundStyle(.white)
+                .lineLimit(2).minimumScaleFactor(0.7)
+                .padding(.bottom, 8)
+            if scheme.picks.isEmpty {
+                Text("这张方案没解析出逐场选号，去我的方案点开核对。")
+                    .foregroundStyle(.secondary).padding(.vertical, 10)
+            }
+            ForEach(Array(scheme.picks.enumerated()), id: \.offset) { i, p in
+                if i > 0 { Divider().background(Color.gray.opacity(0.5)) }
+                HStack(spacing: 10) {
+                    Text(p.no.hasPrefix("周") ? p.no : p.no + "场")
+                        .font(.caption).bold()
+                        .foregroundStyle(Color(red: 0.58, green: 0.77, blue: 0.99))
+                        .padding(.horizontal, 8).padding(.vertical, 5)
+                        .background(Color(red: 0.20, green: 0.25, blue: 0.33))
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(p.match).bold().foregroundStyle(.white)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                        Text(p.play).font(.caption2)
+                            .foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                    Text(reportPickText(play: p.play, pick: p.selection))
+                        .font(.title3).bold().foregroundStyle(.yellow)
+                        .lineLimit(1).minimumScaleFactor(0.5)
+                        .frame(maxWidth: 160, alignment: .trailing)
+                }.frame(minHeight: 52)
+            }
+        }
+        .padding(16)
+        .background(Color(red: 0.10, green: 0.13, blue: 0.20))
+        .clipShape(RoundedRectangle(cornerRadius: 20))
+    }
+}
 
 struct ReportView: View {
     let scheme: Scheme
     @Environment(\.dismiss) private var dismiss
-    @State private var copied = false
+    @State private var saved = false
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        HStack(alignment: .top) {
-                            Text(scheme.reportTitle).bold().foregroundStyle(.white)
-                                .lineLimit(2).minimumScaleFactor(0.7)
-                            Spacer()
-                            Text("\(scheme.notes)注\(scheme.amount)元").bold()
-                                .foregroundStyle(.yellow)
-                        }.padding(.bottom, 8)
-                        if scheme.picks.isEmpty {
-                            Text("这张方案没解析出逐场选号，去我的方案点开核对。")
-                                .foregroundStyle(.secondary).padding(.vertical, 10)
-                        }
-                        ForEach(Array(scheme.picks.enumerated()), id: \.offset) { i, p in
-                            if i > 0 { Divider().background(Color.gray.opacity(0.5)) }
-                            HStack(spacing: 10) {
-                                Text(p.no.hasPrefix("周") ? p.no : p.no + "场")
-                                    .font(.caption).bold()
-                                    .foregroundStyle(Color(red: 0.58, green: 0.77, blue: 0.99))
-                                    .padding(.horizontal, 8).padding(.vertical, 5)
-                                    .background(Color(red: 0.20, green: 0.25, blue: 0.33))
-                                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                                    .lineLimit(1)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(p.match).bold().foregroundStyle(.white)
-                                        .lineLimit(1).minimumScaleFactor(0.6)
-                                    Text(p.play).font(.caption2)
-                                        .foregroundStyle(.secondary).lineLimit(1)
-                                }
-                                Spacer()
-                                Text(reportPickText(play: p.play, pick: p.selection))
-                                    .font(.title3).bold().foregroundStyle(.yellow)
-                                    .lineLimit(1).minimumScaleFactor(0.5)
-                                    .frame(maxWidth: 160, alignment: .trailing)
-                            }.frame(minHeight: 52)
-                        }
-                        Text(scheme.reportFoot).font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                            .padding(.top, 10)
-                    }
-                    .padding(16)
-                    .background(Color(red: 0.10, green: 0.13, blue: 0.20))
-                    .clipShape(RoundedRectangle(cornerRadius: 20))
+                    ReportCard(scheme: scheme)
                     HStack(spacing: 8) {
-                        Button(copied ? "已复制" : "📋 复制报号文本") {
-                            UIPasteboard.general.string = scheme.reportText
-                            copied = true
+                        Button(saved ? "已保存到相册" : "🖼 保存报号图片") {
+                            let renderer = ImageRenderer(
+                                content: ReportCard(scheme: scheme)
+                                    .frame(width: 360))
+                            renderer.scale = 3
+                            if let img = renderer.uiImage {
+                                UIImageWriteToSavedPhotosAlbum(img, nil, nil, nil)
+                                saved = true
+                            }
                         }
+                        .disabled(scheme.picks.isEmpty)
                         .frame(maxWidth: .infinity, minHeight: 52)
                         .background(Color.red).foregroundStyle(.white)
                         .clipShape(RoundedRectangle(cornerRadius: 16)).bold()

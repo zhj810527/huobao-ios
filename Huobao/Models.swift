@@ -312,7 +312,7 @@ func prizeEvalRows(mode: PlayMode, sizes: Set<Int>, minOdds: [Double],
 }
 
 
-// MARK: - 打票报号（同步安卓 v1.58，无简易报号图）
+// MARK: - 打票报号（同步安卓 v1.60：过关单关二串一、注数金额只出现一次）
 
 /// 报号选号展示：去掉玩法前缀（中间小字已写玩法），任九/胜负彩代码原样
 func reportPickText(play: String, pick: String) -> String {
@@ -343,6 +343,35 @@ func reportPickText(play: String, pick: String) -> String {
     return pk
 }
 
+/// 过关方式店里说法（报号展示用，内部存储仍用原格式，同步安卓 v1.60）：
+/// 2场-1,2关->单关 二串一；最高关数小于总场数时保留场数，如5场-3关->5场 三串一；
+/// 2串1->二串一、3串4->三串四；单关原样；认不出原样返回
+func passDisplayName(_ passType: String) -> String {
+    func cnNum(_ n: Int) -> String {
+        let cn = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九",
+                  "十", "十一", "十二", "十三", "十四", "十五"]
+        return (0..<cn.count).contains(n) ? cn[n] : String(n)
+    }
+    let s = passType.trimmingCharacters(in: .whitespaces)
+    if let m = s.range(of: "^(\\d+)\\s*场\\s*-\\s*([\\d][\\d,\\s]*?)\\s*关$",
+                       options: .regularExpression) {
+        let whole = String(s[m])
+        let nums = whole.components(separatedBy: CharacterSet.decimalDigits.inverted)
+            .filter { !$0.isEmpty }.compactMap { Int($0) }
+        guard let n = nums.first, nums.count > 1 else { return s }
+        let sizes = Array(Set(nums.dropFirst())).sorted()
+        var out = (sizes.last ?? 0) < n ? "\(n)场 " : ""
+        out += sizes.map { $0 == 1 ? "单关" : cnNum($0) + "串一" }
+            .joined(separator: " ")
+        return out
+    }
+    if s.range(of: "^\\d+串\\d+$", options: .regularExpression) != nil {
+        let parts = s.components(separatedBy: "串").compactMap { Int($0) }
+        if parts.count == 2 { return cnNum(parts[0]) + "串" + cnNum(parts[1]) }
+    }
+    return s
+}
+
 extension Scheme {
     /// 报号标题行：玩法(多玩法=混合过关)/过关/倍数/注数金额，不带赔率
     var reportFoot: String {
@@ -359,7 +388,7 @@ extension Scheme {
         let playName = mode.isTraditional ? mode.rawValue
             : plays.count > 1 ? "混合过关" : (plays.first ?? mode.rawValue)
         var parts = [playName]
-        if !pass.isEmpty { parts.append(pass) }
+        if !pass.isEmpty { parts.append(passDisplayName(pass)) }
         if multiple > 1 { parts.append("\(multiple)倍") }
         parts.append("\(notes)注")
         parts.append("\(amount)元")
