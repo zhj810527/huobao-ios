@@ -23,15 +23,32 @@ enum DataService {
         }
     }
 
-    /// 任九/胜负彩当期对阵（新浪）
-    static func traditional() async throws -> (issue: String, matches: [MatchItem]) {
-        let html = try await get("https://view.lottery.sina.com.cn/lottery_index/sfc/index/?num=&dpc=1",
+    /// 任九/胜负彩对阵+比分（新浪）；issue非空按该期拉，返回期号与请求不一致时调用方不得核对(防27001串上一期)
+    static func traditional(issue want: String = "") async throws -> (issue: String, matches: [MatchItem]) {
+        let html = try await get("https://view.lottery.sina.com.cn/lottery_index/sfc/index?num=\(want)&dpc=1",
                                  referer: "https://lottery.sina.com.cn/")
         let teams = groups(#"name="team\[\d+\]" value="([^"]+)""#, html).map { $0[1] }
+        // 逐场行 cells: 联赛,时间,主队,比分,客队,彩果...
+        let rows = groups(#"<tr>\s*<td class="c_999">\d+</td>(.*?)</tr>"#, html).map { row in
+            groups(#"<td[^>]*>(.*?)</td>"#, row[1]).map {
+                $0[1].replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
         var out: [MatchItem] = []
         var i = 0
         while i + 1 < teams.count && out.count < 14 {
-            out.append(MatchItem(no: "\(out.count + 1)场", home: teams[i], away: teams[i + 1]))
+            var m = MatchItem(no: "\(out.count + 1)场", home: teams[i], away: teams[i + 1])
+            if out.count < rows.count {
+                let cells = rows[out.count]
+                if cells.count > 0 { m.league = cells[0] }
+                if cells.count > 1 { m.time = cells[1] }
+                if cells.count > 3 {
+                    let sc = cells[3].replacingOccurrences(of: "-", with: ":")
+                    if sc.range(of: #"^\d+:\d+$"#, options: .regularExpression) != nil { m.score = sc }
+                }
+            }
+            out.append(m)
             i += 2
         }
         let issue = groups(#"value="(\d{5})"\s*selected>第\d{5}期"#, html).first?[1] ?? ""

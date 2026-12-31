@@ -418,3 +418,9 @@ func fieldLabelDisplay(_ no: String, mode: PlayMode) -> String {
     guard let n = Int(digits) else { return t }
     return prefix + String(format: "%03d", n) + suffix
 }
+
+/// 传统彩方案期号归一: 取5位期号, 无期号返回空(不核对防串期, 与安卓 tradIssueOfScheme 一致)
+func tradIssueKey(_ issue: String) -> String {
+    guard let r = issue.range(of: #"\d{5}"#, options: .regularExpression) else { return "" }
+    return String(issue[r])
+}

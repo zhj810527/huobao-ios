@@ -931,6 +931,7 @@ struct ResultsView: View {
     @State private var mode: PlayMode = .jingcai
     @State private var issue = ""
     @State private var matches: [MatchItem] = []
+    @State private var matchesByIssue: [String: [MatchItem]] = [:]
     @State private var status = ""
     var body: some View {
         List {
@@ -955,7 +956,7 @@ struct ResultsView: View {
             }
             Section("我的方案核对") {
                 ForEach(store.schemes.filter { $0.mode == mode }) { s in
-                    NavigationLink { SchemeDetail(scheme: s, matches: matches) } label: {
+                    NavigationLink { SchemeDetail(scheme: s, matches: matchesFor(s)) } label: {
                         VStack(alignment: .leading) {
                             Text("\(s.source)方案 · \(s.summary)")
                             Text(checkText(s)).font(.footnote).foregroundStyle(.secondary)
@@ -969,19 +970,39 @@ struct ResultsView: View {
         .task(id: mode) { await load() }
         .refreshable { await load() }
     }
+    /// 传统彩只用与方案期号完全一致的赛果核对: 27001未踢绝不拿上一期判未中奖
+    func matchesFor(_ s: Scheme) -> [MatchItem] {
+        if s.mode.isTraditional {
+            let key = tradIssueKey(s.issue)
+            return key.isEmpty ? [] : (matchesByIssue[key] ?? [])
+        }
+        return matches
+    }
     func load() async {
         status = "正在拉取…"
         do {
             let r = mode.isTraditional ? try await DataService.traditional()
                                        : try await DataService.nowscore(mode: mode)
             issue = r.issue; matches = r.matches
+            if mode.isTraditional {
+                var byIssue: [String: [MatchItem]] = [:]
+                if !r.issue.isEmpty { byIssue[r.issue] = r.matches }
+                // 每个待核方案按自己期号逐期拉(历史期/未开奖期), 期号对不上不入缓存
+                let issues = Set(store.schemes.filter { $0.mode.isTraditional }
+                    .map { tradIssueKey($0.issue) }.filter { !$0.isEmpty })
+                for iss in issues where byIssue[iss] == nil {
+                    if let rr = try? await DataService.traditional(issue: iss),
+                       rr.issue == iss { byIssue[iss] = rr.matches }
+                }
+                matchesByIssue = byIssue
+            }
             status = "已拉到\(matches.count)场，比分/彩果以数据源为准"
         } catch { status = "拉取失败：\(error.localizedDescription)" }
     }
     func checkText(_ s: Scheme) -> String {
         var hit = 0, done = 0
         for p in s.picks {
-            guard let m = matches.first(where: { $0.no == p.no }), !m.result310.isEmpty else { continue }
+            guard let m = matchesFor(s).first(where: { $0.no == p.no }), !m.result310.isEmpty else { continue }
             done += 1
             if p.selection.contains(m.result310) || p.selection == ["3": "胜", "1": "平", "0": "负"][m.result310] { hit += 1 }
         }
