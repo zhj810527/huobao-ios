@@ -961,6 +961,50 @@ struct MachineView: View {
     }
 }
 
+// MARK: - 方案卡徽章（与安卓 v1.71 同步: 去分类图标/来源完整/首行紧凑）
+
+/// 紧凑小徽章: 玩法/状态11pt、来源10pt, 内边距收紧不换行
+struct SmallBadge: View {
+    let text: String
+    let color: Color
+    var size: CGFloat = 11
+    var body: some View {
+        Text(text)
+            .font(.system(size: size))
+            .foregroundStyle(.white)
+            .lineLimit(1)
+            .padding(.horizontal, 7).padding(.vertical, 1)
+            .background(Capsule().fill(color))
+    }
+}
+
+/// 来源标识徽章: 机选/手动/扫票完整显示
+struct SourceBadge: View {
+    let source: String
+    var body: some View {
+        let t = source.isEmpty ? "机选" : source
+        let c: Color = t.contains("扫票") ? Color(red: 123/255, green: 94/255, blue: 167/255)
+            : t.contains("手动") ? Color(red: 245/255, green: 166/255, blue: 35/255)
+            : Color(red: 42/255, green: 159/255, blue: 216/255)
+        SmallBadge(text: t, color: c, size: 10)
+    }
+}
+
+/// 状态徽章短文案: 待核对/中奖/命中x/y
+func schemeStatusBadge(_ s: Scheme, matches: [MatchItem], checked: Bool) -> (String, Color) {
+    guard checked else { return ("待核对", .gray) }
+    var hit = 0, done = 0
+    for p in s.picks {
+        guard let m = matches.first(where: { $0.no == p.no }), !m.result310.isEmpty else { continue }
+        done += 1
+        if p.selection.contains(m.result310)
+            || p.selection == ["3": "胜", "1": "平", "0": "负"][m.result310] { hit += 1 }
+    }
+    if done == 0 { return ("待核对", .gray) }
+    if done == s.picks.count, hit == done { return ("中奖", .green) }
+    return ("命中 \(hit)/\(done)", .orange)
+}
+
 // MARK: - 查看结果
 
 struct ResultsView: View {
@@ -994,9 +1038,16 @@ struct ResultsView: View {
             Section("我的方案核对") {
                 ForEach(store.schemes.filter { $0.mode == mode }) { s in
                     NavigationLink { SchemeDetail(scheme: s, matches: matchesFor(s)) } label: {
-                        VStack(alignment: .leading) {
-                            Text("\(s.source)方案 · \(s.summary)")
-                            Text(checkText(s)).font(.footnote).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 4) {
+                                SourceBadge(source: s.source)
+                                let badge = schemeStatusBadge(s, matches: matchesFor(s),
+                                                              checked: !matches.isEmpty)
+                                SmallBadge(text: badge.0, color: badge.1)
+                                Spacer()
+                            }
+                            Text("\(s.summary)　查看结果 ›")
+                                .font(.footnote).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -1106,6 +1157,9 @@ struct SchemesView: View {
     @State private var showCheck = false
     @State private var checking = false
     @State private var hasChecked = false
+    // 单一跳转状态: 详情/报号共用一个 navigationDestination, 避免多个isPresented冲突
+    private enum NavTarget { case detail(Scheme), report(Scheme) }
+    @State private var navTarget: NavTarget? = nil
     var body: some View {
         List {
             if checking {
@@ -1119,12 +1173,29 @@ struct SchemesView: View {
                 Label("回收站（\(store.trash.count)）", systemImage: "trash")
             }
             ForEach(store.schemes.filter { filter == nil || $0.mode == filter }) { s in
-                NavigationLink { SchemeDetail(scheme: s, matches: matchesFor(s)) } label: {
-                    VStack(alignment: .leading) {
-                        Text("\(s.mode.rawValue) · \(s.source)方案")
-                        Text(hasChecked ? "\(s.summary) · \(checkText(s))" : s.summary)
-                            .font(.footnote).foregroundStyle(.secondary)
+                // 首行: 玩法徽章(无图标)+来源徽章+状态徽章靠左, 分享/报号靠右;
+                // 删除左滑露出红色按钮, 点徽章行/摘要行查看结果
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 4) {
+                        HStack(spacing: 4) {
+                            SmallBadge(text: s.mode.rawValue, color: s.mode.color)
+                            SourceBadge(source: s.source)
+                            let badge = schemeStatusBadge(s, matches: matchesFor(s),
+                                                          checked: hasChecked)
+                            SmallBadge(text: badge.0, color: badge.1)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture { navTarget = .detail(s) }
+                        Spacer()
+                        ShareSchemeButton(scheme: s, compact: true)
+                        Button("报号") { navTarget = .report(s) }
+                            .font(.system(size: 11)).foregroundStyle(.red)
+                            .buttonStyle(.borderless)
                     }
+                    Text("\(s.summary)　查看结果 ›")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .contentShape(Rectangle())
+                        .onTapGesture { navTarget = .detail(s) }
                 }
                 .swipeActions { Button("删除", role: .destructive) { store.moveToTrash(s) } }
             }
@@ -1132,6 +1203,15 @@ struct SchemesView: View {
                 store.clear(mode: filter)
             }
         }.navigationTitle("我的方案")
+        .navigationDestination(isPresented: Binding(
+            get: { navTarget != nil },
+            set: { if !$0 { navTarget = nil } })) {
+            switch navTarget {
+            case .detail(let s): SchemeDetail(scheme: s, matches: matchesFor(s))
+            case .report(let s): ReportView(scheme: s)
+            case nil: EmptyView()
+            }
+        }
         // 只保留首页点「我的方案」进入触发一次核查(本页只从首页进);
         // 从方案详情返回不重复触发, 离开页面task取消不迟到弹窗
         .task {
@@ -1142,9 +1222,17 @@ struct SchemesView: View {
         .sheet(isPresented: $showCheck) {
             NavigationStack {
                 List(store.schemes) { s in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("\(s.mode.rawValue) · \(s.source)方案\(s.issue.isEmpty ? "" : " · \(s.issue)")")
-                        Text(checkText(s)).font(.footnote).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 4) {
+                            SmallBadge(text: s.mode.rawValue, color: s.mode.color)
+                            SourceBadge(source: s.source)
+                            let badge = schemeStatusBadge(s, matches: matchesFor(s),
+                                                          checked: hasChecked)
+                            SmallBadge(text: badge.0, color: badge.1)
+                            Spacer()
+                        }
+                        Text("\(s.issue.isEmpty ? "" : "\(s.issue) · ")\(checkText(s))")
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
                 .navigationTitle("核对结果")
@@ -1206,15 +1294,23 @@ struct TrashView: View {
     var body: some View {
         List {
             ForEach(store.trash) { s in
+                // 恢复保留在卡面, 彻底删除左滑露出红色按钮
                 HStack {
-                    VStack(alignment: .leading) {
-                        Text("\(s.mode.rawValue) · \(s.source)方案")
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 4) {
+                            SmallBadge(text: s.mode.rawValue, color: s.mode.color)
+                            SourceBadge(source: s.source)
+                            SmallBadge(text: "回收站", color: .gray)
+                        }
                         Text(s.summary).font(.footnote).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button("恢复") { store.restore(s) }
+                        .buttonStyle(.borderless)
+                }
+                .swipeActions {
                     Button("彻底删除", role: .destructive) { store.deleteForever(s) }
-                }.font(.footnote)
+                }
             }
             if !store.trash.isEmpty {
                 Button("清空回收站", role: .destructive) { store.emptyTrash() }
@@ -1392,6 +1488,7 @@ struct ShareCard: View {
 
 struct ShareSchemeButton: View {
     let scheme: Scheme
+    var compact = false // 方案卡首行: 纯文字「分享」11pt, 无箭头图标
     @State private var showShare = false
     @State private var image: UIImage?
     var body: some View {
@@ -1400,7 +1497,15 @@ struct ShareSchemeButton: View {
             renderer.scale = 3
             image = renderer.uiImage
             showShare = image != nil
-        } label: { Label("分享图片", systemImage: "square.and.arrow.up") }
+        } label: {
+            if compact {
+                Text("分享").font(.system(size: 11))
+                    .foregroundStyle(Color(red: 14/255, green: 165/255, blue: 164/255))
+            } else {
+                Label("分享图片", systemImage: "square.and.arrow.up")
+            }
+        }
+        .buttonStyle(.borderless)
         .sheet(isPresented: $showShare) {
             if let image { ActivityView(items: [image]) }
         }
