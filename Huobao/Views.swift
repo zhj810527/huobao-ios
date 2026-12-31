@@ -12,20 +12,16 @@ struct ContentView: View {
                     ForEach(PlayMode.allCases) { m in
                         NavigationLink { MachineView(mode: m) } label: {
                             HStack(spacing: 12) {
-                                // 第三版图标: 任九大9圆徽章带勾 / 北单单字印章斜盖, 四玩法统一圆底白图形
+                                // 第七版摆正图标: 渐变圆角方底, 任九大9无勾, 北单单字摆正不斜
                                 ZStack {
-                                    if m == .beidan {
-                                        RoundedRectangle(cornerRadius: 9).fill(m.color)
-                                            .overlay(RoundedRectangle(cornerRadius: 9).stroke(.white, lineWidth: 2).padding(2))
-                                    } else {
-                                        Circle().fill(m.color)
-                                    }
+                                    RoundedRectangle(cornerRadius: 10)
+                                        .fill(LinearGradient(colors: m.iconGradient,
+                                                             startPoint: .topLeading, endPoint: .bottomTrailing))
                                     Text(m.homeIconText)
-                                        .font(.system(size: m == .renjiu ? 15 : 17, weight: .bold))
+                                        .font(.system(size: m == .renjiu || m == .beidan ? 19 : 17, weight: .bold))
                                         .foregroundStyle(.white)
                                 }
                                 .frame(width: 36, height: 36)
-                                .rotationEffect(.degrees(m == .beidan ? -12 : 0))
                                 Text(m.rawValue).foregroundStyle(m.color)
                             }
                         }
@@ -181,7 +177,7 @@ struct MachineView: View {
             }
             }
         }
-        .navigationTitle(manual ? "\(mode.rawValue)手动选单" : "\(mode.rawValue)机选")
+        .navigationTitle(manual ? "\(mode.homeIconText) \(mode.rawValue)手动选单" : "\(mode.homeIconText) \(mode.rawValue)机选")
         .safeAreaInset(edge: .bottom) { if manual { manualBar } }
         .sheet(isPresented: $showManualDetail) { manualDetailView }
         .sheet(isPresented: $showPrizeEval) { prizeEvalView }

@@ -23,9 +23,17 @@ enum PlayMode: String, Codable, CaseIterable, Identifiable {
         case .beidan: return "seal.fill"
         }
     }
+    var iconGradient: [Color] {
+        switch self {
+        case .renjiu: return [Color(red: 59/255, green: 130/255, blue: 246/255), Color(red: 29/255, green: 78/255, blue: 216/255)]
+        case .shengfucai: return [Color(red: 245/255, green: 158/255, blue: 11/255), Color(red: 217/255, green: 119/255, blue: 6/255)]
+        case .jingcai: return [Color(red: 168/255, green: 85/255, blue: 247/255), Color(red: 109/255, green: 40/255, blue: 217/255)]
+        case .beidan: return [Color(red: 249/255, green: 115/255, blue: 22/255), Color(red: 220/255, green: 38/255, blue: 38/255)]
+        }
+    }
     var homeIconText: String {
         switch self {
-        case .renjiu: return "9✓"
+        case .renjiu: return "9"
         case .shengfucai: return "🏆"
         case .jingcai: return "⚽"
         case .beidan: return "单"
