@@ -979,12 +979,16 @@ struct ResultsView: View {
         return matches
     }
     func load() async {
+        // 同步安卓v1.65: 异步拉取回来时若已切玩法/离开页面(task被取消),
+        // 旧结果不再覆盖当前页面(iOS本无自动核对弹窗, 防的是迟到覆盖)
+        let startMode = mode
         status = "正在拉取…"
         do {
-            let r = mode.isTraditional ? try await DataService.traditional()
-                                       : try await DataService.nowscore(mode: mode)
+            let r = startMode.isTraditional ? try await DataService.traditional()
+                                       : try await DataService.nowscore(mode: startMode)
+            guard !Task.isCancelled, mode == startMode else { return }
             issue = r.issue; matches = r.matches
-            if mode.isTraditional {
+            if startMode.isTraditional {
                 var byIssue: [String: [MatchItem]] = [:]
                 if !r.issue.isEmpty { byIssue[r.issue] = r.matches }
                 // 每个待核方案按自己期号逐期拉(历史期/未开奖期), 期号对不上不入缓存
@@ -994,10 +998,15 @@ struct ResultsView: View {
                     if let rr = try? await DataService.traditional(issue: iss),
                        rr.issue == iss { byIssue[iss] = rr.matches }
                 }
+                guard !Task.isCancelled, mode == startMode else { return }
                 matchesByIssue = byIssue
             }
             status = "已拉到\(matches.count)场，比分/彩果以数据源为准"
-        } catch { status = "拉取失败：\(error.localizedDescription)" }
+        } catch {
+            if !Task.isCancelled, mode == startMode {
+                status = "拉取失败：\(error.localizedDescription)"
+            }
+        }
     }
     func checkText(_ s: Scheme) -> String {
         var hit = 0, done = 0
