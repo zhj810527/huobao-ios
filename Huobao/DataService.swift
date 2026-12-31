@@ -38,10 +38,43 @@ enum DataService {
         return (issue, out)
     }
 
-    /// 竞彩 / 北单在售与赛果（捷报）
+    /// 竞彩 / 北单在售与赛果（捷报），含各玩法赔率（手动选单用，与安卓解析一致）
     static func nowscore(mode: PlayMode) async throws -> (issue: String, matches: [MatchItem]) {
+        if mode == .beidan {
+            var r = try await nowscorePage(mode: mode, bdPlay: "胜平负", typeID: 5)
+            for (play, tid) in [("进球数", 6), ("上下单双", 7), ("比分", 8), ("半全场", 9)] {
+                if let pr = try? await nowscorePage(mode: mode, bdPlay: play, typeID: tid) {
+                    for i in r.matches.indices {
+                        if let om = pr.matches.first(where: {
+                            $0.no == r.matches[i].no && $0.home == r.matches[i].home
+                        }), let opts = om.plays[play], !opts.isEmpty {
+                            r.matches[i].plays[play] = opts
+                        }
+                    }
+                }
+            }
+            return r
+        }
+        return try await nowscorePage(mode: mode, bdPlay: "胜平负", typeID: 5)
+    }
+
+    static func bdOptions(play: String) -> [String] {
+        switch play {
+        case "比分":
+            return ["1:0","2:0","2:1","3:0","3:1","3:2","4:0","4:1","4:2","胜其他",
+                    "0:0","1:1","2:2","3:3","平其他",
+                    "0:1","0:2","1:2","0:3","1:3","2:3","0:4","1:4","2:4","负其他"]
+        case "进球数": return ["0","1","2","3","4","5","6","7+"]
+        case "半全场": return ["胜胜","胜平","胜负","平胜","平平","平负","负胜","负平","负负"]
+        case "上下单双": return ["上单","上双","下单","下双"]
+        default: return ["胜","平","负"]
+        }
+    }
+
+    static func nowscorePage(mode: PlayMode, bdPlay: String, typeID: Int)
+        async throws -> (issue: String, matches: [MatchItem]) {
         let url = mode == .beidan
-            ? "https://cp.nowscore.com/buy/DanChang.aspx?TypeID=5"
+            ? "https://cp.nowscore.com/buy/DanChang.aspx?TypeID=\(typeID)"
             : "https://cp.nowscore.com/buy/JingCaiHunhe.aspx"
         let html = try await get(url, referer: "https://cp.nowscore.com/")
         let issue = groups(#"/sp/danchang/(\d+)_"#, html).first?[1] ?? ""
@@ -57,13 +90,76 @@ enum DataService {
             }
             let league = groups(#"gamename="([^"]*)""#, seg).first?[1] ?? ""
             let poly = Int(groups(#"polygoal="(-?\d+)""#, seg).first?[1] ?? "") ?? 0
+            let canSale = groups(#"cansale="(\w+)""#, seg).first?[1] == "true"
+            let time = groups(#"display:none;?">([^<]+)</td>"#, seg).first?[1] ?? ""
             var score = ""
-            if let s = groups(#">(\d{1,2})\s*[:：]\s*(\d{1,2})<"#, seg).first {
-                score = "\(s[1]):\(s[2])"
+            if let sc = groups(#">(\d{1,2})\s*[:：]\s*(\d{1,2})<"#, seg).first {
+                score = "\(sc[1]):\(sc[2])"
+            }
+            var plays: [String: [OddsOption]] = [:]
+            if mode == .jingcai {
+                // 详情表 hunhe 行: 5胜平负 1让球 3进球数 4半全场 2比分
+                for chunk in seg.components(separatedBy: "<tr class=\"hunhe_").dropFirst() {
+                    guard let cls = chunk.first.flatMap({ Int(String($0)) }) else { continue }
+                    let play = [5: "胜平负", 1: "让球", 3: "进球数", 4: "半全场", 2: "比分"][cls] ?? ""
+                    if play.isEmpty { continue }
+                    var opts = plays[play] ?? []
+                    for c in groups(#"id="cell_\d+_\d+"><b>([^<]+)</b><br><span[^>]*>([\d.]+)</span>"#, chunk) {
+                        var label = c[1].trimmingCharacters(in: .whitespaces)
+                        if play == "让球" {
+                            label = label == "胜" ? "让胜" : label == "平" ? "让平" : "让负"
+                        }
+                        if !opts.contains(where: { $0.label == label }) {
+                            opts.append(OddsOption(label: label, odds: c[2]))
+                        }
+                    }
+                    if !opts.isEmpty { plays[play] = opts }
+                }
+            } else if bdPlay == "胜平负" {
+                let labels = poly != 0 ? ["让胜", "让平", "让负"] : ["胜", "平", "负"]
+                var opts: [OddsOption] = []
+                for k in 1...3 {
+                    if let c = groups("id=\"cell_\\d+_\(k)\"[^>]*>\\s*<span[^>]*>([\\d.]+)</span>", seg).first {
+                        opts.append(OddsOption(label: labels[k - 1], odds: c[1]))
+                    }
+                }
+                if !opts.isEmpty { plays["胜平负"] = opts }
+            } else {
+                // 北单其他玩法页单元格：带标签用标签，无标签按序号映射
+                let expect = bdOptions(play: bdPlay)
+                var cells: [(Int, String, String)] = []
+                for c in groups(#"id="cell_\d+_(\d+)"[^>]*>(.*?)</td>"#, seg) {
+                    guard let odds = groups(#"<span[^>]*>\s*([\d.]+)\s*</span>"#, c[2]).first?[1],
+                          let idx = Int(c[1]) else { continue }
+                    var label = groups(#"<b[^>]*>([^<]+)</b>"#, c[2]).first?[1] ?? ""
+                    label = label.trimmingCharacters(in: .whitespaces)
+                        .replacingOccurrences(of: "其它", with: "其他")
+                        .replacingOccurrences(of: "+", with: "")
+                        .replacingOccurrences(of: "-", with: "")
+                    if label.hasSuffix("球") { label = String(label.dropLast()) }
+                    cells.append((idx, label, odds))
+                }
+                cells.sort { $0.0 < $1.0 }
+                var opts: [OddsOption] = []
+                let labeled = cells.filter { expect.contains($0.1) }.count
+                if labeled >= max(2, expect.count / 2) {
+                    for c in cells where expect.contains(c.1)
+                        && !opts.contains(where: { $0.label == c.1 }) {
+                        opts.append(OddsOption(label: c.1, odds: c.2))
+                    }
+                    opts.sort { expect.firstIndex(of: $0.label)! < expect.firstIndex(of: $1.label)! }
+                } else if cells.count == expect.count {
+                    opts = zip(expect, cells).map { OddsOption(label: $0.0, odds: $0.1.2) }
+                }
+                if !opts.isEmpty { plays[bdPlay] = opts }
             }
             out.append(MatchItem(no: no, home: home.trimmingCharacters(in: .whitespaces),
                                  away: away.trimmingCharacters(in: .whitespaces),
-                                 league: league, score: score, handicap: poly))
+                                 league: league, time: time.trimmingCharacters(in: .whitespaces),
+                                 score: score, handicap: poly, plays: plays,
+                                 single: seg.contains("单关") || seg.contains("dantiao")
+                                     || seg.contains("isSingle"),
+                                 canSale: canSale))
             if out.count >= 150 { break }
         }
         return (issue, out)

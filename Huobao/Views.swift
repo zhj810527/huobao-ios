@@ -53,9 +53,30 @@ struct MachineView: View {
     @State private var passSizes: Set<Int> = [3] // 过关方式多选(单场/2关..任意组合)
     @State private var scheme: Scheme?
     @State private var saved = false
+    // 手动选单（与安卓 v1.52 同步）
+    @State private var manual = false
+    @State private var manualFilter = "混合过关"
+    @State private var manualSel: [String: [String: Set<String>]] = [:]
+    @State private var manualExpanded: Set<String> = []
+    @State private var manualPassSizes: Set<Int> = [2]
+    @State private var manualMult = 1
+    @State private var tradSel: [Int: Set<String>] = [:]
+    @State private var tradMult = 1
+    @State private var showManualDetail = false
+    @State private var manualSavedMsg = ""
 
     var body: some View {
         List {
+            Section {
+                Picker("", selection: $manual) {
+                    Text("🎲 机选").tag(false)
+                    Text("✋ 手动选单").tag(true)
+                }.pickerStyle(.segmented)
+                Text(status).font(.footnote).foregroundStyle(.secondary)
+            }
+            if manual {
+                manualContent
+            } else {
             Section {
                 Text(status).font(.footnote).foregroundStyle(.secondary)
                 if mode.isTraditional {
@@ -128,10 +149,432 @@ struct MachineView: View {
                     }
                 }
             }
+            }
         }
-        .navigationTitle("\(mode.rawValue)机选")
+        .navigationTitle(manual ? "\(mode.rawValue)手动选单" : "\(mode.rawValue)机选")
+        .safeAreaInset(edge: .bottom) { if manual { manualBar } }
+        .sheet(isPresented: $showManualDetail) { manualDetailView }
+        .alert("方案已保存", isPresented: Binding(
+            get: { !manualSavedMsg.isEmpty },
+            set: { if !$0 { manualSavedMsg = "" } })) {
+            Button("知道了") { manualSavedMsg = "" }
+        } message: { Text(manualSavedMsg) }
         .task { await load() }
         .refreshable { await load() }
+    }
+
+
+    // MARK: - 手动选单
+
+    var onSaleMatches: [MatchItem] {
+        if mode.isTraditional { return matches }
+        let sale = matches.filter { $0.canSale }
+        return sale.isEmpty ? matches : sale
+    }
+    func manualCount(_ m: MatchItem) -> Int {
+        manualSel[m.id]?.values.reduce(0) { $0 + $1.count } ?? 0
+    }
+    func manualPlay(_ m: MatchItem) -> String {
+        manualSel[m.id]?.first(where: { !$0.value.isEmpty })?.key ?? ""
+    }
+    var manualSelected: [MatchItem] { onSaleMatches.filter { manualCount($0) > 0 } }
+    var manualMaxPass: Int {
+        var limit = mode == .beidan ? 15 : 8
+        for m in manualSelected { limit = min(limit, maxPass(mode: mode, play: manualPlay(m))) }
+        return limit
+    }
+    var manualEffectiveSizes: Set<Int> {
+        let n = manualSelected.count
+        let limit = min(max(n, 1), manualMaxPass)
+        let sizes = manualPassSizes.filter { $0 >= 1 && $0 <= limit }
+        return sizes.isEmpty ? [min(2, limit)] : sizes
+    }
+    var manualNotesAmount: (Int, Int) {
+        if mode.isTraditional {
+            let sel = tradSel.values.filter { !$0.isEmpty }
+            if sel.isEmpty { return (0, 0) }
+            let notes = sel.reduce(1) { $0 * $1.count }
+            return (notes, notes * 2 * tradMult)
+        }
+        let counts = manualSelected.map { manualCount($0) }
+        if counts.isEmpty { return (0, 0) }
+        let notes = calcPassNotes(sizes: manualEffectiveSizes, counts: counts)
+        return (notes, notes * 2 * manualMult)
+    }
+    var manualPrize: Double {
+        var best: [Double] = []
+        for m in manualSelected {
+            let play = manualPlay(m)
+            let picks = manualSel[m.id]?[play] ?? []
+            let odds = (m.plays[play] ?? []).filter { picks.contains($0.label) }
+                .compactMap { Double($0.odds) }
+            guard let b = odds.max() else { return -1 }
+            best.append(b)
+        }
+        let na = manualNotesAmount
+        return manualMaxPrize(mode: mode, sizes: manualEffectiveSizes,
+                              bestOdds: best, notes: na.0, amount: na.1)
+    }
+    var manualError: String {
+        if mode.isTraditional {
+            let need = mode == .renjiu ? 9 : 14
+            let n = tradSel.values.filter { !$0.isEmpty }.count
+            if n != need { return "\(mode.rawValue)需选\(need)场，已选\(n)场" }
+            let na = manualNotesAmount
+            if na.0 > 10000 || na.1 > 20000 { return "单票\(na.0)注\(na.1)元超官方上限10000注/20000元" }
+            return ""
+        }
+        let sel = manualSelected
+        if sel.isEmpty { return "还没选场次，点选项选号" }
+        if sel.count > maxMatches(mode: mode) {
+            return "已选\(sel.count)场，超官方上限\(maxMatches(mode: mode))场"
+        }
+        if mode == .beidan, Set(sel.map { manualPlay($0) }).count > 1 {
+            return "北单一张票只能选一种玩法，请清空后重选"
+        }
+        if mode == .jingcai, manualEffectiveSizes.contains(1) {
+            for m in sel where ["胜平负", "让球"].contains(manualPlay(m)) && !m.single {
+                return "\(m.no)\(manualPlay(m))未标单关，不能选单场，请去掉单场或换玩法"
+            }
+        }
+        let na = manualNotesAmount
+        if na.1 > 6000 { return "单票\(na.1)元超官方上限6000元" }
+        return ""
+    }
+
+    @ViewBuilder var manualContent: some View {
+        if mode.isTraditional {
+            Section("逐场点 3/1/0，可双选三选") {
+                ForEach(Array(onSaleMatches.enumerated()), id: \.element.id) { i, m in
+                    HStack(spacing: 6) {
+                        Text(m.no).font(.caption).bold()
+                            .frame(width: 40, height: 40)
+                            .background(mode.color).foregroundStyle(.white)
+                            .clipShape(Capsule())
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(m.home).bold().lineLimit(1).minimumScaleFactor(0.6)
+                            Text("vs \(m.away)").font(.caption).foregroundStyle(.secondary)
+                                .lineLimit(1).minimumScaleFactor(0.6)
+                        }
+                        Spacer()
+                        ForEach([("3", "主胜"), ("1", "平局"), ("0", "客胜")], id: \.0) { o in
+                            let on = tradSel[i]?.contains(o.0) ?? false
+                            Button {
+                                var cur = tradSel[i] ?? []
+                                if cur.contains(o.0) { cur.remove(o.0) } else {
+                                    if mode == .renjiu, cur.isEmpty,
+                                       tradSel.values.filter({ !$0.isEmpty }).count >= 9 {
+                                        manualSavedMsg = "任九选9场，已选满9场，先取消一场再选"
+                                        return
+                                    }
+                                    cur.insert(o.0)
+                                }
+                                tradSel[i] = cur.isEmpty ? nil : cur
+                            } label: {
+                                VStack(spacing: 0) {
+                                    Text(o.0).bold()
+                                    Text(o.1).font(.caption2)
+                                }.frame(width: 50, height: 52)
+                            }
+                            .buttonStyle(.plain)
+                            .background(on ? Color.red : Color.white)
+                            .foregroundStyle(on ? .white : pickColor(o.0))
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .overlay(RoundedRectangle(cornerRadius: 10)
+                                .stroke(Color.gray.opacity(0.3)))
+                        }
+                    }
+                }
+            }
+        } else {
+            Section {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(manualTabs(mode: mode), id: \.self) { t in
+                            Button(t) { manualFilter = t }
+                                .buttonStyle(.bordered)
+                                .tint(manualFilter == t ? mode.color : .gray)
+                        }
+                    }
+                }
+                Text(mode == .jingcai ? "每场只选一种玩法，可复式多选；点「展开」选比分/进球数/半全场"
+                                      : "北单一张票只选一种玩法，可复式多选")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Section("在售场次（\(onSaleMatches.count)场）") {
+                ForEach(onSaleMatches) { m in manualCard(m) }
+            }
+        }
+    }
+
+    func manualCard(_ m: MatchItem) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                Text(m.no).font(.caption).bold().padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(mode.color).foregroundStyle(.white).clipShape(Capsule())
+                Text("\(m.league)\(m.time.isEmpty ? "" : " · \(m.time)")\(m.single ? " · 单关" : "")")
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Spacer()
+                let cnt = manualCount(m)
+                Text(cnt > 0 ? "已选\(cnt)项" : "未选").font(.caption).bold()
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(cnt > 0 ? Color.red : Color.gray.opacity(0.6))
+                    .foregroundStyle(.white).clipShape(Capsule())
+                if manualFilter == "混合过关" {
+                    Button(manualExpanded.contains(m.id) ? "收起 ▴" : "展开 ▾") {
+                        if manualExpanded.contains(m.id) { manualExpanded.remove(m.id) }
+                        else { manualExpanded.insert(m.id) }
+                    }.font(.caption).bold()
+                }
+            }
+            HStack {
+                Text(m.home).bold().frame(maxWidth: .infinity, alignment: .trailing)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                Text("vs").font(.caption).foregroundStyle(.secondary)
+                Text(m.away).bold().frame(maxWidth: .infinity, alignment: .leading)
+                    .lineLimit(1).minimumScaleFactor(0.6)
+            }
+            if manualFilter == "混合过关" {
+                if m.plays["胜平负"] != nil { manualPlaySection(m, play: "胜平负") }
+                if m.plays["让球"] != nil { manualPlaySection(m, play: "让球") }
+                if manualExpanded.contains(m.id) {
+                    ForEach(["比分", "进球数", "半全场"], id: \.self) { pl in
+                        if m.plays[pl] != nil { manualPlaySection(m, play: pl) }
+                    }
+                }
+            } else {
+                manualPlaySection(m, play: manualFilter)
+            }
+        }
+        .padding(10)
+        .background(Color.gray.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
+    }
+
+    func manualSectionTitle(_ m: MatchItem, _ play: String) -> String {
+        if play == "让球" || (play == "胜平负" && mode == .beidan && m.handicap != 0) {
+            return "让球胜平负（\(m.handicap > 0 ? "+" : "")\(m.handicap)）"
+        }
+        return play
+    }
+
+    func manualPlaySection(_ m: MatchItem, play: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(manualSectionTitle(m, play)).font(.caption).bold().foregroundStyle(.secondary)
+            if let raw = m.plays[play], !raw.isEmpty {
+                let order = confirmOptions(play: play, mode: mode)
+                let opts = order.compactMap { o in raw.first { $0.label == o } }
+                    + raw.filter { !order.contains($0.label) }
+                let groups: [(String, [OddsOption])]
+                if play == "比分" {
+                    groups = [("主胜比分", opts.filter { scoreGroup($0.label) == 0 }),
+                              ("平局比分", opts.filter { scoreGroup($0.label) == 1 }),
+                              ("客胜比分", opts.filter { scoreGroup($0.label) == 2 })]
+                        .filter { !$0.1.isEmpty }
+                } else if play == "半全场" {
+                    groups = [("全场胜", opts.filter { $0.label.hasSuffix("胜") }),
+                              ("全场平", opts.filter { $0.label.hasSuffix("平") }),
+                              ("全场负", opts.filter { $0.label.hasSuffix("负") })]
+                        .filter { !$0.1.isEmpty }
+                } else { groups = [("", opts)] }
+                ForEach(groups, id: \.0) { g in
+                    if !g.0.isEmpty {
+                        Text(g.0).font(.caption2).bold().foregroundStyle(.secondary)
+                    }
+                    let perRow = (play == "比分" || play == "进球数") ? 4
+                        : play == "上下单双" ? 2 : 3
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6),
+                                             count: perRow), spacing: 6) {
+                        ForEach(g.1, id: \.label) { opt in
+                            let on = manualSel[m.id]?[play]?.contains(opt.label) ?? false
+                            let disp = play == "胜平负" && opt.label == "胜" ? "主胜"
+                                : play == "胜平负" && opt.label == "负" ? "主负" : opt.label
+                            Button {
+                                toggleManual(m, play: play, label: opt.label)
+                            } label: {
+                                VStack(spacing: 0) {
+                                    Text(disp).bold().font(.callout)
+                                    if !opt.odds.isEmpty { Text(opt.odds).font(.caption2) }
+                                }.frame(maxWidth: .infinity, minHeight: 50)
+                            }
+                            .buttonStyle(.plain)
+                            .background(on ? Color.red : Color.white)
+                            .foregroundStyle(on ? .white : .primary)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .overlay(RoundedRectangle(cornerRadius: 10)
+                                .stroke(Color.gray.opacity(0.3)))
+                        }
+                    }
+                }
+            } else {
+                Text("该玩法未开售/赔率未同步").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    func scoreGroup(_ label: String) -> Int {
+        if label == "胜其他" { return 0 }
+        if label == "平其他" { return 1 }
+        if label == "负其他" { return 2 }
+        let p = label.split(separator: ":").compactMap { Int($0) }
+        guard p.count == 2 else { return 1 }
+        return p[0] > p[1] ? 0 : p[0] == p[1] ? 1 : 2
+    }
+
+    func toggleManual(_ m: MatchItem, play: String, label: String) {
+        var map = manualSel[m.id] ?? [:]
+        var cur = map[play] ?? []
+        if cur.contains(label) {
+            cur.remove(label)
+        } else {
+            // 官方混合过关每场只选一种玩法
+            for k in map.keys where k != play { map[k] = [] }
+            cur.insert(label)
+        }
+        map[play] = cur
+        map = map.filter { !$0.value.isEmpty }
+        manualSel[m.id] = map.isEmpty ? nil : map
+    }
+
+    var manualBar: some View {
+        let na = manualNotesAmount
+        let n = mode.isTraditional
+            ? tradSel.values.filter { !$0.isEmpty }.count : manualSelected.count
+        let err = manualError
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                Text("\(n) 已选").bold().padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Color.red).foregroundStyle(.white).clipShape(Capsule())
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("共计：\(na.0) 注 \(na.1) 元").bold()
+                    if !mode.isTraditional {
+                        Text(manualPrize > 0
+                             ? "理论最高奖金：\(String(format: "%.2f", manualPrize))元"
+                             : n > 0 ? "赔率未同步，奖金以票面为准" : "")
+                            .font(.caption)
+                    }
+                }
+                Spacer()
+                if !mode.isTraditional {
+                    Button("查看明细 ›") { showManualDetail = true }.bold()
+                }
+            }
+            if !mode.isTraditional {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(1...min(max(n, 1), manualMaxPass), id: \.self) { k in
+                            let on = manualEffectiveSizes.contains(k)
+                            Button(k == 1 ? "单场" : "\(k)关") {
+                                var sizes = manualEffectiveSizes
+                                if sizes.contains(k) {
+                                    if sizes.count > 1 { sizes.remove(k) }
+                                } else { sizes.insert(k) }
+                                manualPassSizes = sizes
+                            }
+                            .frame(width: 64, height: 44)
+                            .background(on ? Color.red : Color.white)
+                            .foregroundStyle(on ? .white : Color(red: 0.07, green: 0.18, blue: 0.32))
+                            .clipShape(RoundedRectangle(cornerRadius: 10)).bold()
+                        }
+                    }
+                }
+            }
+            if !err.isEmpty, n > 0 {
+                Text("⚠️ \(err)").font(.caption).bold().foregroundStyle(.yellow)
+            }
+            HStack(spacing: 8) {
+                Text("倍数")
+                Stepper("", value: mode.isTraditional ? $tradMult : $manualMult,
+                        in: 1...(mode.isTraditional ? 99 : 50)).labelsHidden()
+                Text("\(mode.isTraditional ? tradMult : manualMult)").bold()
+                    .frame(minWidth: 28)
+                Button("清空") {
+                    if mode.isTraditional { tradSel = [:] } else { manualSel = [:] }
+                }
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(Color.white)
+                .foregroundStyle(Color(red: 0.07, green: 0.18, blue: 0.32))
+                .clipShape(RoundedRectangle(cornerRadius: 12)).bold()
+                Button("确定") { confirmManual() }
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(err.isEmpty ? Color.red : Color.gray)
+                    .foregroundStyle(.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 12)).bold()
+                    .disabled(!err.isEmpty)
+            }
+        }
+        .padding(14)
+        .background(Color(red: 0.07, green: 0.18, blue: 0.32))
+        .foregroundStyle(.white)
+    }
+
+    var manualDetailView: some View {
+        NavigationStack {
+            List {
+                ForEach(manualSelected) { m in
+                    let play = manualPlay(m)
+                    let picks = (manualSel[m.id]?[play] ?? [])
+                        .sorted { confirmOptions(play: play, mode: mode)
+                            .firstIndex(of: $0) ?? 99
+                            < confirmOptions(play: play, mode: mode)
+                            .firstIndex(of: $1) ?? 99 }
+                    VStack(alignment: .leading) {
+                        Text("\(m.no) \(m.title)").bold().lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                        Text("\(manualSectionTitle(m, play))：\(picks.joined(separator: "/"))")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                let na = manualNotesAmount
+                Text("\(passType(fields: manualSelected.count, sizes: manualEffectiveSizes)) · \(manualMult)倍 · \(na.0)注 \(na.1)元")
+                    .bold()
+                if manualPrize > 0 {
+                    Text("理论最高奖金约\(String(format: "%.2f", manualPrize))元")
+                }
+            }
+            .navigationTitle("选单明细")
+            .toolbar { Button("知道了") { showManualDetail = false } }
+        }
+    }
+
+    func confirmManual() {
+        let err = manualError
+        guard err.isEmpty else { manualSavedMsg = err; return }
+        let na = manualNotesAmount
+        if mode.isTraditional {
+            let picks = tradSel.keys.sorted().compactMap { i -> Pick? in
+                guard i < onSaleMatches.count, let sel = tradSel[i], !sel.isEmpty
+                else { return nil }
+                let code = ["3", "1", "0"].filter { sel.contains($0) }.joined()
+                return Pick(no: onSaleMatches[i].no, match: onSaleMatches[i].title,
+                            play: "胜平负", selection: code)
+            }
+            let s = Scheme(mode: mode, issue: issue, picks: picks, notes: na.0,
+                           amount: na.1, multiple: tradMult, source: "手动")
+            store.add(s)
+            manualSavedMsg = "\(mode.rawValue) · \(na.0)注 \(na.1)元，已存到我的方案"
+        } else {
+            let picks = manualSelected.map { m -> Pick in
+                let play = manualPlay(m)
+                let sel = manualSel[m.id]?[play] ?? []
+                let order = confirmOptions(play: play, mode: mode)
+                let ordered = order.filter { sel.contains($0) }
+                    + sel.filter { !order.contains($0) }.sorted()
+                let odds = ordered.count == 1
+                    ? (m.plays[play] ?? []).first { $0.label == ordered[0] }
+                        .flatMap { Double($0.odds) } : nil
+                return Pick(no: m.no, match: m.title,
+                            play: manualSectionTitle(m, play),
+                            selection: ordered.joined(separator: "/"), odds: odds)
+            }
+            let s = Scheme(mode: mode, issue: issue, picks: picks, notes: na.0,
+                           amount: na.1, multiple: manualMult,
+                           pass: passType(fields: picks.count,
+                                          sizes: manualEffectiveSizes),
+                           source: "手动")
+            store.add(s)
+            manualSavedMsg = "\(mode.rawValue) · \(s.pass) · \(na.0)注 \(na.1)元，已存到我的方案"
+        }
     }
 
     func load() async {

@@ -26,6 +26,11 @@ enum PlayMode: String, Codable, CaseIterable, Identifiable {
     var isTraditional: Bool { self == .renjiu || self == .shengfucai }
 }
 
+struct OddsOption: Codable, Hashable {
+    var label: String
+    var odds: String
+}
+
 struct MatchItem: Identifiable, Codable, Hashable {
     var id: String { no + "|" + home + "|" + away }
     var no: String
@@ -36,6 +41,9 @@ struct MatchItem: Identifiable, Codable, Hashable {
     var score: String = ""
     var halfScore: String = ""
     var handicap: Int = 0
+    var plays: [String: [OddsOption]] = [:]  // 玩法 -> 选项[标签,赔率]，与安卓一致
+    var single: Bool = false                 // 竞彩官方单关标注
+    var canSale: Bool = true
     var title: String { "\(home) vs \(away)" }
     var result310: String {
         let p = score.split(separator: ":").compactMap { Int($0) }
@@ -139,4 +147,75 @@ func winBadgeText(win: Bool, pending: Int, prize: Double) -> String {
         return "中奖 \(amt)元"
     }
     return "中奖"
+}
+
+
+// MARK: - 手动选单（与安卓 v1.52 同步）
+
+func manualTabs(mode: PlayMode) -> [String] {
+    mode == .beidan ? ["胜平负", "比分", "进球数", "半全场", "上下单双"]
+                    : ["混合过关", "胜平负", "让球", "比分", "进球数", "半全场"]
+}
+func scoreOptions(mode: PlayMode) -> [String] {
+    var o = ["1:0","2:0","2:1","3:0","3:1","3:2","4:0","4:1","4:2"]
+    if mode == .jingcai { o += ["5:0","5:1","5:2"] }
+    o += ["胜其他","0:0","1:1","2:2","3:3","平其他",
+          "0:1","0:2","1:2","0:3","1:3","2:3","0:4","1:4","2:4"]
+    if mode == .jingcai { o += ["0:5","1:5","2:5"] }
+    o += ["负其他"]
+    return o
+}
+func confirmOptions(play: String, mode: PlayMode) -> [String] {
+    if play.contains("让球") { return ["让胜", "让平", "让负"] }
+    if play.contains("半全场") { return ["胜胜","胜平","胜负","平胜","平平","平负","负胜","负平","负负"] }
+    if play.contains("比分") { return scoreOptions(mode: mode) }
+    if play.contains("进球") { return ["0","1","2","3","4","5","6","7+"] }
+    if play.contains("单双") { return ["上单","上双","下单","下双"] }
+    return ["胜", "平", "负"]
+}
+/// 复式注数：单关=各场选号数之和；其余按组合乘积求和（与安卓 calcPassNotes 一致）
+func calcPassNotes(sizes: Set<Int>, counts: [Int]) -> Int {
+    if counts.isEmpty { return 0 }
+    if sizes == [1] { return counts.reduce(0, +) }
+    var total = 0
+    for size in sizes where size >= 1 && size <= counts.count {
+        func rec(_ start: Int, _ left: Int, _ prod: Int) {
+            if left == 0 { total += prod; return }
+            for i in start...counts.count - left {
+                rec(i + 1, left - 1, prod * counts[i])
+            }
+        }
+        rec(0, size, 1)
+    }
+    return total
+}
+func prizeCap(mode: PlayMode, legs: Int) -> Double {
+    if mode == .beidan { return 5_000_000 }
+    if legs <= 1 { return 100_000 }
+    if legs <= 3 { return 200_000 }
+    if legs <= 5 { return 500_000 }
+    return 1_000_000
+}
+/// 理论最高奖金：每场取最高赔率选项全中（北单乘65%），单注封顶与安卓一致
+func manualMaxPrize(mode: PlayMode, sizes: Set<Int>, bestOdds: [Double],
+                    notes: Int, amount: Int) -> Double {
+    guard !bestOdds.isEmpty, notes > 0 else { return -1 }
+    let base = Double(amount) / Double(notes)
+    let factor = mode == .beidan ? 0.65 : 1.0
+    if sizes == [1] {
+        return bestOdds.reduce(0) { $0 + min($1 * base * factor, prizeCap(mode: mode, legs: 1)) }
+    }
+    var total = 0.0
+    for size in sizes where size >= 1 && size <= bestOdds.count {
+        func rec(_ start: Int, _ left: Int, _ prod: Double) {
+            if left == 0 {
+                total += min(prod * factor, prizeCap(mode: mode, legs: size)); return
+            }
+            for i in start...bestOdds.count - left {
+                rec(i + 1, left - 1, prod * bestOdds[i])
+            }
+        }
+        rec(0, size, base)
+    }
+    return total
 }
