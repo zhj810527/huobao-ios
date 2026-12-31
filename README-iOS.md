@@ -1,6 +1,6 @@
-# 活宝足彩 iOS（未签名）
+# 活宝 iOS（未签名）
 
-SwiftUI 重写核心功能，Bundle ID `com.huobao.football`，显示名「活宝足彩」，图标为现有胖足球 Logo，iOS 16+，仅竖屏。
+SwiftUI 重写核心功能，Bundle ID `com.huobao.football`，显示名「活宝」，图标为现有胖足球 Logo，iOS 16+，仅竖屏。
 
 ## 已实现
 - 首页四玩法入口：任九 / 胜负彩 / 竞彩 / 北单机选
@@ -36,3 +36,10 @@ SwiftUI 重写核心功能，Bundle ID `com.huobao.football`，显示名「活�
 - 抽取 combo/passNotes/正则 groups 编译运行：8 项逻辑断言全部通过
 - Info.plist、Assets JSON、AppIcon 尺寸、scheme XML、workflow YAML 静态检查通过
 - 未验证：SwiftUI/Vision/PhotosUI 类型检查与真机构建（Linux 无 iOS SDK），需 Mac CI 或本地 Xcode
+
+## 同步安卓更新 (2026-12-31)
+- App 名改「活宝」, 全工程活宝足彩->活宝(显示名/标题/分享图)。
+- 多选过关: 单场/2关..最高关任意多选勾选, 存自由过关 N场-a,b关, 注数组合数求和(5场2,3,4,5关=26注); 总场次上限竞彩10/北单15与单注最高关数分开(竞彩比分半全场4/进球6/胜平负让球8, 北单比分3/进球半全场上下单双6/胜平负15); 玩法选项竞彩加混合、北单加上下单双。
+- 勾选固定场次: 竞彩/北单列表勾选框, 勾了只在勾选场次随机, 场数上限随勾选数收紧。
+- 中奖徽章: 全部核对完全中显中奖(winBadgeText奖金可算显金额, iOS暂无票面赔率精算金额以官方为准)。
+- 验证: swiftc -parse 6文件全过, 纯逻辑断言PASS; 未经Xcode真机构建。

@@ -27,10 +27,10 @@ struct ContentView: View {
                     Button("检查更新") { Task { updateMsg = await DataService.checkUpdate() } }
                     if !updateMsg.isEmpty { Text(updateMsg).font(.footnote).foregroundStyle(.secondary) }
                 } footer: {
-                    Text("活宝足彩 iOS v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0") · 选号单不是正式彩票票据")
+                    Text("活宝 iOS v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0") · 选号单不是正式彩票票据")
                 }
             }
-            .navigationTitle("⚽ 活宝足彩")
+            .navigationTitle("⚽ 活宝")
         }
     }
 }
@@ -49,6 +49,8 @@ struct MachineView: View {
     @State private var multiple = 1
     @State private var play = "胜平负"
     @State private var dan: Set<String> = []
+    @State private var fixed: Set<String> = []   // 勾选固定场次: 非空只在勾选场次随机
+    @State private var passSizes: Set<Int> = [3] // 过关方式多选(单场/2关..任意组合)
     @State private var scheme: Scheme?
     @State private var saved = false
 
@@ -62,10 +64,28 @@ struct MachineView: View {
                     Text("点场次号定胆（胆场单选锁定）").font(.footnote).foregroundStyle(.secondary)
                 } else {
                     Picker("玩法", selection: $play) {
-                        ForEach(["胜平负", "让球胜平负", "比分", "总进球数", "半全场"], id: \.self) { Text($0) }
+                        ForEach(playOptions(mode: mode), id: \.self) { Text($0) }
                     }
-                    Stepper("场数 \(fieldCount)", value: $fieldCount, in: 1...8)
+                    Stepper("场数 \(fieldCount)", value: $fieldCount,
+                            in: 1...max(1, fixed.isEmpty ? maxMatches(mode: mode)
+                                                         : min(maxMatches(mode: mode), fixed.count)))
                     Stepper("倍数 \(multiple)", value: $multiple, in: 1...50)
+                    Text("过关方式（可多选）").font(.footnote).foregroundStyle(.secondary)
+                    HStack {
+                        ForEach(1...max(1, min(fieldCount, maxPass(mode: mode, play: play))), id: \.self) { k in
+                            Button(k == 1 ? "单场" : "\(k)关") {
+                                if passSizes.contains(k) {
+                                    if passSizes.count > 1 { passSizes.remove(k) }
+                                } else { passSizes.insert(k) }
+                            }
+                            .buttonStyle(.bordered)
+                            .tint(passSizes.contains(k) ? .red : .gray)
+                            .font(.caption)
+                        }
+                    }
+                    Text(fixed.isEmpty ? "勾选固定场次（不勾=全部在售随机）"
+                                       : "已勾选 \(fixed.count) 场，只在这 \(fixed.count) 场里随机")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 Button { generate() } label: {
                     Text("一键机选").frame(maxWidth: .infinity).font(.headline)
@@ -90,6 +110,14 @@ struct MachineView: View {
             Section("对阵（\(matches.count)场）") {
                 ForEach(matches) { m in
                     HStack {
+                        if !mode.isTraditional {
+                            Button {
+                                if fixed.contains(m.id) { fixed.remove(m.id) } else { fixed.insert(m.id) }
+                            } label: {
+                                Image(systemName: fixed.contains(m.id) ? "checkmark.square.fill" : "square")
+                                    .foregroundStyle(fixed.contains(m.id) ? mode.color : .secondary)
+                            }.buttonStyle(.plain)
+                        }
                         Button(m.no) {
                             if dan.contains(m.no) { dan.remove(m.no) } else { dan.insert(m.no) }
                         }.font(.caption).foregroundStyle(dan.contains(m.no) ? .orange : mode.color)
@@ -140,20 +168,26 @@ struct MachineView: View {
             }
             scheme = Scheme(mode: mode, issue: issue, picks: picks, notes: notes, amount: notes * 2)
         } else {
-            let pool = matches.isEmpty
+            let allPool = matches.isEmpty
                 ? (1...8).map { MatchItem(no: "\($0)", home: "主队\($0)", away: "客队\($0)") }
                 : matches
+            let pool = fixed.isEmpty ? allPool : allPool.filter { fixed.contains($0.id) }
+            fieldCount = max(1, min(fieldCount, maxMatches(mode: mode), max(pool.count, 1)))
             let chosen = Array(pool.shuffled().prefix(fieldCount))
             let options: [String]
             switch play {
-            case "让球胜平负": options = ["让胜", "让平", "让负"]
+            case "让球": options = ["让胜", "让平", "让负"]
             case "比分": options = ["1:0", "2:0", "2:1", "1:1", "0:0", "0:1", "1:2", "0:2", "3:1"]
-            case "总进球数": options = ["0", "1", "2", "3", "4", "5", "6", "7+"]
-            case "半全场": options = ["胜胜", "胜平", "平胜", "平平", "平负", "负平", "负负"]
+            case "进球数": options = ["0", "1", "2", "3", "4", "5", "6", "7+"]
+            case "半全场": options = ["胜胜", "胜平", "胜负", "平胜", "平平", "平负", "负胜", "负平", "负负"]
+            case "上下单双": options = ["上单", "上双", "下单", "下双"]
+            case "混合": options = ["胜", "平", "负", "让胜", "让平", "让负"]
             default: options = ["胜", "平", "负"]
             }
-            let pass = fieldCount == 1 ? "单关" : "\(fieldCount)串1"
-            let notes = passNotes(fields: fieldCount, pass: pass)
+            let sizes = passSizes.filter { $0 >= 1 && $0 <= min(fieldCount, maxPass(mode: mode, play: play)) }
+            let useSizes = sizes.isEmpty ? [min(fieldCount, maxPass(mode: mode, play: play))] : Array(sizes)
+            let pass = passType(fields: fieldCount, sizes: Set(useSizes))
+            let notes = multiPassNotes(fields: fieldCount, sizes: Set(useSizes))
             scheme = Scheme(mode: mode, issue: issue,
                             picks: chosen.map { Pick(no: $0.no, match: $0.title, play: play, selection: options.randomElement()!) },
                             notes: notes, amount: notes * 2 * multiple, multiple: multiple, pass: pass)
@@ -222,7 +256,13 @@ struct ResultsView: View {
             done += 1
             if p.selection.contains(m.result310) || p.selection == ["3": "胜", "1": "平", "0": "负"][m.result310] { hit += 1 }
         }
-        return done == 0 ? "待核对" : "命中 \(hit)/\(done)（已出结果场次）"
+        if done == 0 { return "待核对" }
+        let pending = s.picks.count - done
+        // 全部核对完且全中: 徽章显中奖(iOS 无票面赔率精算, 金额以官方为准不编)
+        if pending == 0, hit == done, done > 0 {
+            return winBadgeText(win: true, pending: 0, prize: 0) + " · 命中 \(hit)/\(done)"
+        }
+        return "命中 \(hit)/\(done)（已出结果场次）"
     }
 }
 
@@ -351,7 +391,7 @@ struct ShareCard: View {
     let scheme: Scheme
     var body: some View {
         VStack(spacing: 12) {
-            Text("⚽ 活宝足彩").font(.headline)
+            Text("⚽ 活宝").font(.headline)
             Text("\(scheme.mode.rawValue) · \(scheme.pass.isEmpty ? "\(scheme.notes)注" : scheme.pass) · \(scheme.amount)元")
                 .font(.title3).bold()
             ForEach(scheme.picks.prefix(14)) { p in

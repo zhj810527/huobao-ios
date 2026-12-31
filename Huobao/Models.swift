@@ -104,3 +104,39 @@ func pickColor(_ s: String) -> Color {
     if s.contains("1") || s == "平" || s.contains("让平") { return .orange }
     return .red
 }
+
+/// 官方规则(与安卓同步): 总场次上限与单注最高关数分开
+func maxMatches(mode: PlayMode) -> Int { mode == .beidan ? 15 : 10 }
+func maxPass(mode: PlayMode, play: String) -> Int {
+    if mode == .beidan {
+        if play.contains("比分") { return 3 }
+        if play.contains("进球") || play.contains("上下") || play.contains("单双") || play.contains("半全场") { return 6 }
+        return 15
+    }
+    if play.contains("比分") || play.contains("半全场") { return 4 }
+    if play.contains("进球") { return 6 }
+    return 8
+}
+func playOptions(mode: PlayMode) -> [String] {
+    mode == .beidan ? ["胜平负", "比分", "进球数", "半全场", "上下单双"]
+                    : ["胜平负", "让球", "比分", "进球数", "半全场", "混合"]
+}
+/// 多选关数 -> 过关方式串(单关/N串1/N场-a,b关), 与安卓 passTypeForSizes 一致
+func passType(fields: Int, sizes: Set<Int>) -> String {
+    let set = sizes.filter { $0 >= 1 && $0 <= fields }.sorted()
+    if set == [1] { return "单关" }
+    if set.count == 1, set[0] == fields, fields > 1 { return "\(fields)串1" }
+    return "\(fields)场-" + set.map(String.init).joined(separator: ",") + "关"
+}
+func multiPassNotes(fields: Int, sizes: Set<Int>) -> Int {
+    sizes.filter { $0 >= 1 && $0 <= fields }.reduce(0) { $0 + combo(fields, $1) }
+}
+/// 全部核对完中奖徽章: 奖金可算直接显示中多少钱, 不可算只显中奖
+func winBadgeText(win: Bool, pending: Int, prize: Double) -> String {
+    guard win else { return "" }
+    if pending == 0, prize > 0 {
+        let amt = prize == prize.rounded() ? String(Int(prize)) : String(format: "%.2f", prize)
+        return "中奖 \(amt)元"
+    }
+    return "中奖"
+}
