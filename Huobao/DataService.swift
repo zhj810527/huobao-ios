@@ -79,16 +79,23 @@ enum DataService {
             if !ids.contains(g[1]) { ids.append(g[1]) }
             if ids.count >= 14 { break }
         }
-        var out: [[Double]] = []
-        for id in ids {
-            var odds: [Double] = []
-            if let page = try? await getGBK("https://odds.500.com/fenxi/ouzhi-\(id).shtml",
-                                            referer: "https://trade.500.com/sfc/") {
-                odds = parseAvgOdds(page)
+        // 14场并行拉（短超时5s），保序（同步安卓 v1.75 性能）
+        var arr: [[Double]] = Array(repeating: [], count: ids.count)
+        await withTaskGroup(of: (Int, [Double]).self) { group in
+            for (i, id) in ids.enumerated() {
+                group.addTask {
+                    var odds: [Double] = []
+                    if let page = try? await getGBK(
+                        "https://odds.500.com/fenxi/ouzhi-\(id).shtml",
+                        referer: "https://trade.500.com/sfc/", timeout: 5) {
+                        odds = parseAvgOdds(page)
+                    }
+                    return (i, odds)
+                }
             }
-            out.append(odds)
+            for await (i, odds) in group { arr[i] = odds }
         }
-        return out
+        return arr
     }
 
     /// 欧赔页取“平均”后前三个 1.0–30 的两位小数赔率；找不到返回空（与安卓 parseAvgOdds 一致）
@@ -181,13 +188,38 @@ enum DataService {
         "谢菲尔德联": "谢菲联", "南安普敦": "南安普顿",
         "布里斯托城": "布里斯托尔城",
         "朴次茅斯": "朴茨茅斯", "朴次茅": "朴茨茅斯",
+        "巡游者": "女王公园巡游者", "女王巡游": "女王公园巡游者",
+        "雷克斯": "雷克瑟姆", "雷克瑟姆": "雷克瑟姆",
+        "米德尔": "米德尔斯堡", "米尔沃": "米尔沃尔",
+        "普雷斯": "普雷斯顿", "布莱克": "布莱克本",
+        "西布罗": "西布罗姆维奇", "南安普": "南安普顿",
+        "斯托克": "斯托克城", "谢菲联": "谢菲尔德联",
+        "谢周三": "谢菲尔德星期三", "哈德斯": "哈德斯菲尔德",
+        "罗瑟汉": "罗瑟汉姆", "北安普": "北安普顿",
+        "什鲁斯": "什鲁斯伯里", "斯蒂文": "斯蒂文尼奇",
+        "曼斯菲": "曼斯菲尔德", "森林": "诺丁汉森林",
+        "枪手": "阿森纳", "大巴黎": "巴黎圣日耳曼",
+        "老妇人": "尤文图斯", "大黄蜂": "多特蒙德",
     ]
+    static func canonicalCn(_ team: String) -> String {
+        let t = team.trimmingCharacters(in: .whitespaces)
+        return cnTeamAlias[t] ?? t
+    }
 
     /// 队名对齐积分榜：精确优先；否则前缀互含且候选唯一才认
     static func rankOf(_ team: String, _ standings: [String: Int]) -> Int? {
         let t = team.trimmingCharacters(in: .whitespaces)
         if let r = standings[t] { return r }
         if let alias = cnTeamAlias[t], let r = standings[alias] { return r }
+        if let alias = cnTeamAlias[t] {
+            var f2: Int? = nil
+            var c2 = 0
+            for (name, rank) in standings where name.count >= 2 && alias.hasPrefix(name) {
+                c2 += 1
+                f2 = rank
+            }
+            if c2 == 1 { return f2 }
+        }
         var found: Int? = nil
         var candidates = 0
         for (name, rank) in standings where name.hasPrefix(t) || t.hasPrefix(name) {
@@ -277,6 +309,101 @@ enum DataService {
         return candidates == 1 ? found : nil
     }
 
+    // 当日持久化缓存（按联赛/球队+日期，当天重复进入不重拉，同步安卓 v1.75）
+    static func todayKey() -> String {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.locale = Locale(identifier: "zh_CN")
+        return f.string(from: Date())
+    }
+    static func loadDailyCache(_ key: String) -> [String: String]? {
+        guard let raw = UserDefaults.standard.string(
+            forKey: "cache_\(todayKey())_\(key)"), !raw.isEmpty else { return nil }
+        var out: [String: String] = [:]
+        for line in raw.split(separator: "\n") {
+            if let eq = line.lastIndex(of: "=") {
+                out[String(line[..<eq])] = String(line[line.index(after: eq)...])
+            }
+        }
+        return out.isEmpty ? nil : out
+    }
+    static func saveDailyCache(_ key: String, _ map: [String: String]) {
+        if map.isEmpty { return }
+        let raw = map.map { "\($0.key)=\($0.value)" }.joined(separator: "\n")
+        UserDefaults.standard.set(raw, forKey: "cache_\(todayKey())_\(key)")
+    }
+
+    // 懂球帝身价（国内可达，首选源；转会市场兜底，同步安卓 v1.75）
+    static var dqdValueCache: [String: Double] = [:]
+    static func dongqiudiValue(_ team: String) async -> Double? {
+        let canon = canonicalCn(team)
+        if canon.isEmpty { return nil }
+        if let v = dqdValueCache[canon] { return v }
+        let kw = canon.addingPercentEncoding(
+            withAllowedCharacters: .urlQueryAllowed) ?? canon
+        guard let json = try? await get(
+            "https://api.dongqiudi.com/search?keywords=\(kw)",
+            referer: "https://m.dongqiudi.com/", timeout: 5),
+            let teamId = parseDqdTeamId(json, canon: canon,
+                                        raw: team.trimmingCharacters(in: .whitespaces)),
+            let page = try? await get(
+                "https://m.dongqiudi.com/en/market-values/team/\(teamId)",
+                referer: "https://m.dongqiudi.com/", timeout: 5),
+            let v = parseDqdValue(page), v > 0 else { return nil }
+        dqdValueCache[canon] = v
+        return v
+    }
+    static func parseDqdTeamId(_ json: String, canon: String, raw: String) -> String? {
+        guard let data = json.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let teams = obj["teams"] as? [[String: Any]] else { return nil }
+        var fallback: String? = nil
+        for o in teams {
+            let name = ((o["team_name"] as? String) ?? "")
+                .replacingOccurrences(of: "<[^>]+>", with: "",
+                                      options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
+            if name.contains("女足") || name.contains("U21") || name.contains("U23")
+                || name.contains("U19") || name.contains("青年") { continue }
+            guard let id = o["team_id"] as? String, !id.isEmpty else { continue }
+            if name == canon || name == raw { return id }
+            if fallback == nil, name.count >= 2,
+               name.hasPrefix(canon) || canon.hasPrefix(name) { fallback = id }
+        }
+        return fallback
+    }
+    static func parseDqdValue(_ html: String) -> Double? {
+        for pat in [#"worth\s*€([\d.,]+)\s*([mk])"#,
+                    #"€([\d.,]+)\s*([mk])[^<]{0,40}Total value"#] {
+            if let g = groups(pat, html).first, var v = Double(
+                g[1].replacingOccurrences(of: ",", with: "")) {
+                if g[2].lowercased() == "k" { v /= 1000 }
+                return v > 0 ? v : nil
+            }
+        }
+        return nil
+    }
+    /// 并行预拉懂球帝身价（当日缓存先行）
+    static func prefetchDqdValues(_ teams: [String]) async {
+        if let daily = loadDailyCache("dqd_values") {
+            for (k, v) in daily where dqdValueCache[k] == nil {
+                if let d = Double(v) { dqdValueCache[k] = d }
+            }
+        }
+        var uniq: [String] = []
+        for t in teams {
+            let c = canonicalCn(t)
+            if !c.isEmpty, dqdValueCache[c] == nil, !uniq.contains(t) { uniq.append(t) }
+        }
+        await withTaskGroup(of: Void.self) { group in
+            for t in uniq {
+                group.addTask { _ = await dongqiudiValue(t) }
+            }
+        }
+        saveDailyCache("dqd_values",
+                       dqdValueCache.mapValues { String($0) })
+    }
+
     static func teamInfoText(_ team: String, leagueName: String,
                              standings: [String: Int]?, values: [String: Double]?) -> String {
         return teamInfoText(team, leagueName: leagueName, standings: standings,
@@ -303,6 +430,10 @@ enum DataService {
         if let rank = rank, !leagueName.isEmpty {
             parts.append("\(leagueName)第\(rank)")
         }
+        if let dqd = dqdValueCache[canonicalCn(team)], dqd > 0 {
+            parts.append(String(format: "€%.2f亿", dqd / 100.0))
+            return parts.joined(separator: " · ")
+        }
         if let values = values, !values.isEmpty, let ens = englishNames(team) {
             for en in ens {
                 if let v = values[en.trimmingCharacters(in: .whitespaces)], v > 0 {
@@ -324,6 +455,8 @@ enum DataService {
         }
         var diagLeagues = 0, diagStandings = 0, diagValues = 0
         let leagues = parseSfcLeagues(html)
+        await prefetchDqdValues(matches.flatMap { [$0.home, $0.away] })
+        await prefetchTmLeagues(leagues.compactMap { tmLeague[$0.name] })
         var standingsCache: [String: [String: Int]] = [:]
         var out: [[String]] = []
         for i in matches.indices {
@@ -334,10 +467,16 @@ enum DataService {
             if !leagueId.isEmpty {
                 if standingsCache[leagueId] == nil {
                     var parsed: [String: Int] = [:]
-                    if let page = try? await getGBK(
+                    if let daily = loadDailyCache("stand_\(leagueId)") {
+                        for (k, v) in daily { if let r = Int(v) { parsed[k] = r } }
+                    }
+                    if parsed.isEmpty,
+                       let page = try? await getGBK(
                         "https://liansai.500.com/zuqiu-\(leagueId)/",
-                        referer: "https://trade.500.com/sfc/") {
+                        referer: "https://trade.500.com/sfc/", timeout: 5) {
                         parsed = parse500Standings(page)
+                        saveDailyCache("stand_\(leagueId)",
+                                       parsed.mapValues { String($0) })
                     }
                     standingsCache[leagueId] = parsed
                 }
@@ -386,8 +525,26 @@ enum DataService {
     // 转会市场联赛页缓存（进程内，任九/竞彩/北单共用）
     static var tmValueCache: [String: [String: Double]] = [:]
     static var tmStandCache: [String: [String: Int]] = [:]
+    static func prefetchTmLeagues(_ tmPaths: [String]) async {
+        let uniq = Array(Set(tmPaths))
+        await withTaskGroup(of: Void.self) { group in
+            for tp in uniq { group.addTask { await loadTmLeague(tp) } }
+        }
+    }
     static func loadTmLeague(_ tmPath: String) async {
         if let cached = tmValueCache[tmPath], !cached.isEmpty { return }
+        let key = tmPath.replacingOccurrences(of: "/", with: "_")
+        let dv = loadDailyCache("tmv_\(key)")
+        let ds = loadDailyCache("tms_\(key)")
+        if dv != nil || ds != nil {
+            var v2: [String: Double] = [:]
+            if let dv = dv { for (k, v) in dv { if let d = Double(v) { v2[k] = d } } }
+            var s2: [String: Int] = [:]
+            if let ds = ds { for (k, v) in ds { if let r = Int(v) { s2[k] = r } } }
+            tmValueCache[tmPath] = v2
+            tmStandCache[tmPath] = s2
+            return
+        }
         var values: [String: Double] = [:]
         var standings: [String: Int] = [:]
         // 多域名兜底：co.uk 国内常连不上，依次试 .com/.com.cn（同步安卓 v1.74）
@@ -395,7 +552,7 @@ enum DataService {
                        "www.transfermarkt.com.cn"] {
             let url = "https://\(domain)/"
                 + tmPath.replacingOccurrences(of: "/", with: "/startseite/wettbewerb/")
-            if let page = try? await get(url, referer: "https://\(domain)/") {
+            if let page = try? await get(url, referer: "https://\(domain)/", timeout: 5) {
                 values = parseTmValues(page)
                 standings = parseTmStandings(page)
                 if !values.isEmpty || !standings.isEmpty { break }
@@ -403,11 +560,16 @@ enum DataService {
         }
         tmValueCache[tmPath] = values
         tmStandCache[tmPath] = standings
+        saveDailyCache("tmv_\(key)", values.mapValues { String($0) })
+        saveDailyCache("tms_\(key)", standings.mapValues { String($0) })
     }
 
     /// 竞彩/北单每队信息行[[主,客]]：联赛名用场次已有联赛，
     /// 排名+身价同走转会市场联赛页，按联赛缓存（同步安卓 v1.73）
     static func jcTeamInfo(matches: [MatchItem]) async -> [[String]] {
+        await prefetchDqdValues(matches.flatMap { [$0.home, $0.away] })
+        await prefetchTmLeagues(matches.compactMap {
+            tmLeague[$0.league.trimmingCharacters(in: .whitespaces)] })
         var out: [[String]] = []
         for m in matches {
             let leagueName = m.league.trimmingCharacters(in: .whitespaces)
@@ -473,15 +635,15 @@ enum DataService {
 谢菲联/谢菲尔德联=Sheff Utd|Sheffield United
 斯旺西=Swansea|Swansea City
 诺维奇=Norwich|Norwich City
-雷克瑟姆=Wrexham|Wrexham AFC
-女王公园/女王公园巡游者=QPR|Queens Park Rangers
+雷克瑟姆/雷克瑟姆/雷克斯=Wrexham|Wrexham AFC
+女王公园/女王公园巡游者/巡游者/女王巡游=QPR|Queens Park Rangers
 沃特福德=Watford|Watford FC
 米尔沃尔/米尔沃=Millwall|Millwall FC
 布里斯托尔城/布里斯托城=Bristol City
 布里斯托流浪=Bristol Rovers
 德比郡=Derby|Derby County
-普雷斯顿=Preston|Preston North End
-布莱克本=Blackburn|Blackburn Rovers
+普雷斯顿/普雷斯=Preston|Preston North End
+布莱克本/布莱克=Blackburn|Blackburn Rovers
 朴茨茅斯/朴次茅斯/朴次茅=Portsmouth|Portsmouth FC
 查尔顿=Charlton|Charlton Athletic
 卡迪夫城/加的夫城/加的夫=Cardiff|Cardiff City

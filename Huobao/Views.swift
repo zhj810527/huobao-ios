@@ -987,7 +987,7 @@ struct MachineView: View {
                         matches[i].homeInfo = info[i][0]
                         matches[i].awayInfo = info[i][1]
                     }
-                    status += " · 排名身价已同步\(infoOk)场"
+                    status += " · 排名身价已同步\(infoOk)场（身价\(info.filter { $0.count == 2 && ($0[0].contains("€") || $0[1].contains("€")) }.count)场）"
                 } else {
                     status += " · 排名身价未同步：\(DataService.lastTeamInfoDiag)"
                 }
