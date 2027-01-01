@@ -321,18 +321,28 @@ struct MachineView: View {
         .buttonStyle(.plain)
     }
 
-    /// 队名左右等宽居中、vs 正中 14pt，长队名缩字号不换行
+    /// 队名左右等宽居中、vs 正中 14pt，长队名缩字号不换行；
+    /// 每队名字下面一行居中灰字11pt「联赛排名 · 全队身价」，都缺不占行（同步安卓 v1.73）
     func tradTeamsRow(_ m: MatchItem) -> some View {
-        HStack(spacing: 0) {
-            Text(m.home).font(.system(size: 14))
-                .frame(maxWidth: .infinity, alignment: .center)
-                .lineLimit(1).minimumScaleFactor(0.6)
+        let hasInfo = !m.homeInfo.isEmpty || !m.awayInfo.isEmpty
+        return HStack(alignment: .top, spacing: 0) {
+            tradTeamCol(m.home, info: hasInfo ? m.homeInfo : nil)
             Text("vs").font(.system(size: 11)).foregroundStyle(.secondary)
-                .frame(width: 26)
-            Text(m.away).font(.system(size: 14))
-                .frame(maxWidth: .infinity, alignment: .center)
-                .lineLimit(1).minimumScaleFactor(0.6)
+                .frame(width: 26).padding(.top, 2)
+            tradTeamCol(m.away, info: hasInfo ? m.awayInfo : nil)
         }
+    }
+
+    func tradTeamCol(_ name: String, info: String?) -> some View {
+        VStack(spacing: 2) {
+            Text(name).font(.system(size: 14, weight: .bold))
+                .lineLimit(1).minimumScaleFactor(0.6)
+            if let info = info {
+                Text(info).font(.system(size: 11)).foregroundStyle(.secondary)
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 
     /// 机选页对阵卡：小编号+队名行，下面一行居中灰色欧赔小字（全灰不标红）
@@ -974,6 +984,22 @@ struct MachineView: View {
                         matches[i].euroOdds = odds[i]
                     }
                     status += " · 欧赔已同步\(ok)场（欧洲平均赔率）"
+                }
+                // 联赛排名+全队身价单独拉，拉不到不挡对阵，同期缓存兜底（同步安卓 v1.73）
+                var info = await DataService.teamInfo(matches: matches)
+                var infoOk = info.filter { $0.count == 2 && (!$0[0].isEmpty || !$0[1].isEmpty) }.count
+                if infoOk > 0 {
+                    DataService.saveTeamInfo(issue: issue, info: info)
+                } else {
+                    info = DataService.loadTeamInfo(issue: issue)
+                    infoOk = info.filter { $0.count == 2 && (!$0[0].isEmpty || !$0[1].isEmpty) }.count
+                }
+                if infoOk > 0 {
+                    for i in matches.indices where i < info.count && info[i].count == 2 {
+                        matches[i].homeInfo = info[i][0]
+                        matches[i].awayInfo = info[i][1]
+                    }
+                    status += " · 排名身价已同步\(infoOk)场"
                 }
             }
         } catch {

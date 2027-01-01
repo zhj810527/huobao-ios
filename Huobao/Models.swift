@@ -61,6 +61,8 @@ struct MatchItem: Identifiable, Codable, Hashable {
     var single: Bool = false                 // 竞彩官方单关标注
     var canSale: Bool = true
     var euroOdds: [Double] = []              // 任九/胜负彩欧洲平均赔率[胜,平,负]，拉不到为空（同步安卓 v1.72）
+    var homeInfo: String = ""                 // 联赛排名·全队身价，拉不到为空（同步安卓 v1.73）
+    var awayInfo: String = ""
     var title: String { "\(home) vs \(away)" }
     /// 欧赔一行小字（全灰不标红），无赔率明说未同步不编数
     var euroOddsLine: String {
