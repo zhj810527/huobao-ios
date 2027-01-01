@@ -197,7 +197,8 @@ enum DataService {
         "谢周三": "谢菲尔德星期三", "哈德斯": "哈德斯菲尔德",
         "罗瑟汉": "罗瑟汉姆", "北安普": "北安普顿",
         "什鲁斯": "什鲁斯伯里", "斯蒂文": "斯蒂文尼奇",
-        "曼斯菲": "曼斯菲尔德", "森林": "诺丁汉森林",
+        "曼斯菲": "曼斯菲尔德", "沃特福": "沃特福德",
+        "莱顿": "莱顿东方", "森林": "诺丁汉森林",
         "枪手": "阿森纳", "大巴黎": "巴黎圣日耳曼",
         "老妇人": "尤文图斯", "大黄蜂": "多特蒙德",
     ]
@@ -335,16 +336,22 @@ enum DataService {
 
     // 懂球帝身价（国内可达，首选源；转会市场兜底，同步安卓 v1.75）
     static var dqdValueCache: [String: Double] = [:]
+    // 懂球帝搜索名与全名不一致的队(实测: 西布罗姆维奇搜不到, 懂球帝叫西布朗)
+    static let dqdSearchName: [String: String] = [
+        "西布罗姆维奇": "西布朗", "布莱克本": "布莱克本流浪者",
+        "博尔顿": "博尔顿流浪者",
+    ]
     static func dongqiudiValue(_ team: String) async -> Double? {
         let canon = canonicalCn(team)
         if canon.isEmpty { return nil }
         if let v = dqdValueCache[canon] { return v }
-        let kw = canon.addingPercentEncoding(
+        let searchName = dqdSearchName[canon] ?? canon
+        let kw = searchName.addingPercentEncoding(
             withAllowedCharacters: .urlQueryAllowed) ?? canon
         guard let json = try? await get(
             "https://api.dongqiudi.com/search?keywords=\(kw)",
             referer: "https://m.dongqiudi.com/", timeout: 5),
-            let teamId = parseDqdTeamId(json, canon: canon,
+            let teamId = parseDqdTeamId(json, canon: searchName,
                                         raw: team.trimmingCharacters(in: .whitespaces)),
             let page = try? await get(
                 "https://m.dongqiudi.com/en/market-values/team/\(teamId)",
@@ -376,7 +383,8 @@ enum DataService {
         return fallbackCount == 1 ? fallback : nil
     }
     static func parseDqdValue(_ html: String) -> Double? {
-        for pat in [#"worth\s*€([\d.,]+)\s*([mk])"#,
+        // 只认 worth €xm combined 全队总价; 首个 worth 可能是最高身价球员
+        for pat in [#"worth\s*€([\d.,]+)\s*([mk])\s+combined"#,
                     #"€([\d.,]+)\s*([mk])[^<]{0,40}Total value"#] {
             if let g = groups(pat, html).first, var v = Double(
                 g[1].replacingOccurrences(of: ",", with: "")) {
@@ -388,7 +396,7 @@ enum DataService {
     }
     /// 并行预拉懂球帝身价（当日缓存先行）
     static func prefetchDqdValues(_ teams: [String]) async {
-        if let daily = loadDailyCache("dqd_values") {
+        if let daily = loadDailyCache("dqd_values2") {
             for (k, v) in daily where dqdValueCache[k] == nil {
                 if let d = Double(v) { dqdValueCache[k] = d }
             }
@@ -403,7 +411,7 @@ enum DataService {
                 group.addTask { _ = await dongqiudiValue(t) }
             }
         }
-        saveDailyCache("dqd_values",
+        saveDailyCache("dqd_values2",
                        dqdValueCache.mapValues { String($0) })
     }
 
@@ -431,7 +439,7 @@ enum DataService {
             }
         }
         if let rank = rank, !leagueName.isEmpty {
-            parts.append("\(leagueName)第\(rank)")
+            parts.append("\(leagueName)\(rank)")
         }
         if let dqd = dqdValueCache[canonicalCn(team)], dqd > 0 {
             parts.append(String(format: "€%.2f亿", dqd / 100.0))

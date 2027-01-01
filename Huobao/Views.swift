@@ -321,28 +321,25 @@ struct MachineView: View {
         .buttonStyle(.plain)
     }
 
-    /// 队名左右等宽居中、vs 正中 14pt，长队名缩字号不换行；
-    /// 每队名字下面一行居中灰字11pt「联赛排名 · 全队身价」，都缺不占行（同步安卓 v1.73）
+    /// 版式A两行紧凑(同步安卓 v1.76): 队名+灰字信息同行, 主队右对齐/客队左对齐, vs正中;
+    /// 缩字不换行, 挤时先缩信息/省略身价保排名; 欧赔第二行由调用方居中(手动按钮带赔率不重复)
     func tradTeamsRow(_ m: MatchItem) -> some View {
-        let hasInfo = !m.homeInfo.isEmpty || !m.awayInfo.isEmpty
-        return HStack(alignment: .top, spacing: 0) {
-            tradTeamCol(m.home, info: hasInfo ? m.homeInfo : nil)
+        HStack(alignment: .center, spacing: 0) {
+            tradTeamSide(m.home, info: m.homeInfo, homeSide: true)
             Text("vs").font(.system(size: 11)).foregroundStyle(.secondary)
-                .frame(width: 26).padding(.top, 2)
-            tradTeamCol(m.away, info: hasInfo ? m.awayInfo : nil)
+                .frame(width: 26)
+            tradTeamSide(m.away, info: m.awayInfo, homeSide: false)
         }
     }
 
-    func tradTeamCol(_ name: String, info: String?) -> some View {
-        VStack(spacing: 2) {
-            Text(name).font(.system(size: 14, weight: .bold))
-                .lineLimit(1).minimumScaleFactor(0.6)
-            if let info = info {
-                Text(info).font(.system(size: 11)).foregroundStyle(.secondary)
-                    .lineLimit(1).minimumScaleFactor(0.7)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .center)
+    func tradTeamSide(_ name: String, info: String, homeSide: Bool) -> some View {
+        let inf = info.trimmingCharacters(in: .whitespaces)
+        return (Text(name).font(.system(size: 14, weight: .bold))
+            + (inf.isEmpty ? Text("") :
+                Text(" \(inf)").font(.system(size: 11)).foregroundColor(.secondary)))
+            .lineLimit(1).minimumScaleFactor(0.6)
+            .truncationMode(.tail)
+            .frame(maxWidth: .infinity, alignment: homeSide ? .trailing : .leading)
     }
 
     /// 机选页对阵卡：小编号+队名行，下面一行居中灰色欧赔小字（全灰不标红）
