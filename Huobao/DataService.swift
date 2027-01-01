@@ -358,6 +358,7 @@ enum DataService {
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let teams = obj["teams"] as? [[String: Any]] else { return nil }
         var fallback: String? = nil
+        var fallbackCount = 0
         for o in teams {
             let name = ((o["team_name"] as? String) ?? "")
                 .replacingOccurrences(of: "<[^>]+>", with: "",
@@ -367,10 +368,12 @@ enum DataService {
                 || name.contains("U19") || name.contains("青年") { continue }
             guard let id = o["team_id"] as? String, !id.isEmpty else { continue }
             if name == canon || name == raw { return id }
-            if fallback == nil, name.count >= 2,
-               name.hasPrefix(canon) || canon.hasPrefix(name) { fallback = id }
+            if name.count >= 2, name.hasPrefix(canon) || canon.hasPrefix(name) {
+                fallbackCount += 1
+                fallback = id
+            }
         }
-        return fallback
+        return fallbackCount == 1 ? fallback : nil
     }
     static func parseDqdValue(_ html: String) -> Double? {
         for pat in [#"worth\s*€([\d.,]+)\s*([mk])"#,
