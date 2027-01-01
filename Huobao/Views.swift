@@ -151,25 +151,11 @@ struct MachineView: View {
                 }
             }
             if mode.isTraditional {
-            Section("对阵（\(matches.count)场）") {
-                ForEach(matches) { m in
-                    HStack {
-                        if !mode.isTraditional {
-                            Button {
-                                if fixed.contains(m.id) { fixed.remove(m.id) } else { fixed.insert(m.id) }
-                            } label: {
-                                Image(systemName: fixed.contains(m.id) ? "checkmark.square.fill" : "square")
-                                    .foregroundStyle(fixed.contains(m.id) ? mode.color : .secondary)
-                            }.buttonStyle(.plain)
-                        }
-                        Button(m.no) {
-                            if dan.contains(m.no) { dan.remove(m.no) } else { dan.insert(m.no) }
-                        }.font(.caption).foregroundStyle(dan.contains(m.no) ? .orange : mode.color)
-                        Text(m.title).lineLimit(1).minimumScaleFactor(0.6)
-                        if dan.contains(m.no) { Text("⭐胆").font(.caption) }
-                        Spacer()
-                        if !m.score.isEmpty { Text(m.score).bold() }
-                    }
+            Section("当期对阵（\(matches.count)场）· 点场次号定胆★") {
+                ForEach(Array(matches.enumerated()), id: \.element.id) { i, m in
+                    tradMachineCard(i, m)
+                        .listRowInsets(EdgeInsets(top: 3, leading: 12, bottom: 3, trailing: 12))
+                        .listRowSeparator(.hidden)
                 }
             }
             } else {
@@ -285,44 +271,9 @@ struct MachineView: View {
         if mode.isTraditional {
             Section("逐场点 3/1/0，可双选三选") {
                 ForEach(Array(onSaleMatches.enumerated()), id: \.element.id) { i, m in
-                    HStack(spacing: 6) {
-                        Text(m.no).font(.caption)
-                            .padding(.horizontal, 5).padding(.vertical, 2)
-                            .background(mode.color).foregroundStyle(.white)
-                            .clipShape(Capsule())
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(m.home).bold().lineLimit(1).minimumScaleFactor(0.6)
-                            Text("vs \(m.away)").font(.caption).foregroundStyle(.secondary)
-                                .lineLimit(1).minimumScaleFactor(0.6)
-                        }
-                        Spacer()
-                        ForEach([("3", "主胜"), ("1", "平局"), ("0", "客胜")], id: \.0) { o in
-                            let on = tradSel[i]?.contains(o.0) ?? false
-                            Button {
-                                var cur = tradSel[i] ?? []
-                                if cur.contains(o.0) { cur.remove(o.0) } else {
-                                    if mode == .renjiu, cur.isEmpty,
-                                       tradSel.values.filter({ !$0.isEmpty }).count >= 9 {
-                                        manualSavedMsg = "任九选9场，已选满9场，先取消一场再选"
-                                        return
-                                    }
-                                    cur.insert(o.0)
-                                }
-                                tradSel[i] = cur.isEmpty ? nil : cur
-                            } label: {
-                                VStack(spacing: 0) {
-                                    Text(o.0).bold()
-                                    Text(o.1).font(.caption2)
-                                }.frame(width: 50, height: 52)
-                            }
-                            .buttonStyle(.plain)
-                            .background(on ? Color.red : Color.white)
-                            .foregroundStyle(on ? .white : pickColor(o.0))
-                            .clipShape(RoundedRectangle(cornerRadius: 7))
-                            .overlay(RoundedRectangle(cornerRadius: 7)
-                                .stroke(Color.gray.opacity(0.3)))
-                        }
-                    }
+                    tradManualCard(i, m)
+                        .listRowInsets(EdgeInsets(top: 3, leading: 12, bottom: 3, trailing: 12))
+                        .listRowSeparator(.hidden)
                 }
             }
         } else {
@@ -345,6 +296,110 @@ struct MachineView: View {
         }
     }
 
+
+    // MARK: - 任九/胜负彩浅边框小卡（同步安卓 v1.72）
+
+    /// 小卡边框色 rgb(203,213,225)
+    var tradCardBorder: Color {
+        Color(red: 203/255, green: 213/255, blue: 225/255)
+    }
+
+    /// 编号小圆 20pt：玩法色，胆金色带★；机选页点按定胆
+    func tradNumChip(_ i: Int, isDan: Bool, tapDan: Bool, no: String) -> some View {
+        Button {
+            guard tapDan else { return }
+            if dan.contains(no) { dan.remove(no) } else { dan.insert(no) }
+        } label: {
+            Text("\(i + 1)\(isDan ? "★" : "")")
+                .font(.system(size: isDan ? 10 : 11, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 20, height: 20)
+                .background(isDan ? Color(red: 234/255, green: 179/255, blue: 8/255)
+                                  : mode.color)
+                .clipShape(Circle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// 队名左右等宽居中、vs 正中 14pt，长队名缩字号不换行
+    func tradTeamsRow(_ m: MatchItem) -> some View {
+        HStack(spacing: 0) {
+            Text(m.home).font(.system(size: 14))
+                .frame(maxWidth: .infinity, alignment: .center)
+                .lineLimit(1).minimumScaleFactor(0.6)
+            Text("vs").font(.system(size: 11)).foregroundStyle(.secondary)
+                .frame(width: 26)
+            Text(m.away).font(.system(size: 14))
+                .frame(maxWidth: .infinity, alignment: .center)
+                .lineLimit(1).minimumScaleFactor(0.6)
+        }
+    }
+
+    /// 机选页对阵卡：小编号+队名行，下面一行居中灰色欧赔小字（全灰不标红）
+    func tradMachineCard(_ i: Int, _ m: MatchItem) -> some View {
+        VStack(spacing: 3) {
+            HStack(spacing: 8) {
+                tradNumChip(i, isDan: dan.contains(m.no), tapDan: true, no: m.no)
+                tradTeamsRow(m)
+                if !m.score.isEmpty { Text(m.score).font(.system(size: 13, weight: .bold)) }
+            }
+            Text(m.euroOddsLine)
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .center)
+        }
+        .padding(.horizontal, 9).padding(.vertical, 7)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 11))
+        .overlay(RoundedRectangle(cornerRadius: 11).stroke(tradCardBorder, lineWidth: 1))
+    }
+
+    /// 手动选单卡：队名行 + 3/1/0 三个等宽按钮（赔率小一号并进按钮），选中红底白字
+    func tradManualCard(_ i: Int, _ m: MatchItem) -> some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 8) {
+                tradNumChip(i, isDan: false, tapDan: false, no: m.no)
+                tradTeamsRow(m)
+            }
+            HStack(spacing: 6) {
+                ForEach(Array([("3", "胜"), ("1", "平"), ("0", "负")].enumerated()),
+                        id: \.offset) { j, o in
+                    let on = tradSel[i]?.contains(o.0) ?? false
+                    Button {
+                        var cur = tradSel[i] ?? []
+                        if cur.contains(o.0) { cur.remove(o.0) } else {
+                            if mode == .renjiu, cur.isEmpty,
+                               tradSel.values.filter({ !$0.isEmpty }).count >= 9 {
+                                manualSavedMsg = "任九选9场，已选满9场，先取消一场再选"
+                                return
+                            }
+                            cur.insert(o.0)
+                        }
+                        tradSel[i] = cur.isEmpty ? nil : cur
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text("\(o.0) \(o.1)").font(.system(size: 13, weight: on ? .bold : .regular))
+                            if m.euroOdds.count == 3 {
+                                Text(String(format: "%.2f", m.euroOdds[j]))
+                                    .font(.system(size: 11)).opacity(0.75)
+                            }
+                        }
+                        .frame(maxWidth: .infinity).frame(height: 36)
+                    }
+                    .buttonStyle(.plain)
+                    .background(on ? Color(red: 230/255, green: 57/255, blue: 70/255)
+                                   : Color.white)
+                    .foregroundStyle(on ? .white : .primary)
+                    .clipShape(RoundedRectangle(cornerRadius: 9))
+                    .overlay(RoundedRectangle(cornerRadius: 9)
+                        .stroke(on ? Color.clear : tradCardBorder, lineWidth: 1))
+                }
+            }
+        }
+        .padding(.horizontal, 9).padding(.vertical, 7)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 11))
+        .overlay(RoundedRectangle(cornerRadius: 11).stroke(tradCardBorder, lineWidth: 1))
+    }
 
     // MARK: - 日期/期号分组折叠（借鉴澳客，与安卓 v1.53 同步）
 
@@ -907,6 +962,24 @@ struct MachineView: View {
             issue = r.issue; matches = r.matches
             status = matches.isEmpty ? "没拉到对阵，下拉重试" :
                 "\(issue.isEmpty ? "" : "第\(issue)期 · ")已同步\(matches.count)场"
+            // 任九/胜负彩欧赔单独拉（500），按场次顺序对齐；拉不到不挡对阵，
+            // 用同期本地缓存兜底，都没有就显示欧赔未同步（同步安卓 v1.72）
+            if mode.isTraditional, !matches.isEmpty {
+                var odds = await DataService.euroOdds()
+                var ok = odds.filter { $0.count == 3 }.count
+                if ok > 0 {
+                    DataService.saveEuroOdds(issue: issue, odds: odds)
+                } else {
+                    odds = DataService.loadEuroOdds(issue: issue)
+                    ok = odds.filter { $0.count == 3 }.count
+                }
+                if ok > 0 {
+                    for i in matches.indices where i < odds.count && odds[i].count == 3 {
+                        matches[i].euroOdds = odds[i]
+                    }
+                    status += " · 欧赔已同步\(ok)场（欧洲平均赔率）"
+                }
+            }
         } catch {
             status = "同步失败：\(error.localizedDescription)，下拉重试"
         }
@@ -925,12 +998,36 @@ struct MachineView: View {
             var idx = Array(chosen.indices).filter { !dan.contains(chosen[$0].no) }.shuffled()
             let doubles = Set(idx.prefix(doubleCount)); idx.removeFirst(min(doubleCount, idx.count))
             let triples = Set(idx.prefix(tripleCount))
+            // 首选序列：先随机定 3/1/0 个数，有欧赔时个数不变、把主胜分到主胜
+            // 隐含概率更高的场次、平局同理，带约 0.18 随机抖动保留变化；
+            // 无赔率保持原随机（同步安卓 v1.72）。定胆场仍单选锁定不进双选/三选。
+            var primary = chosen.map { _ in [3, 1, 0].randomElement()! }
+            if chosen.contains(where: { $0.euroOdds.count == 3 }) {
+                let c3 = primary.filter { $0 == 3 }.count
+                let c1 = primary.filter { $0 == 1 }.count
+                var jitter: [Int: Double] = [:]
+                for i in chosen.indices { jitter[i] = Double.random(in: 0..<0.18) }
+                var rest = Array(chosen.indices).sorted {
+                    chosen[$0].impliedProb(3) + (jitter[$0] ?? 0)
+                        > chosen[$1].impliedProb(3) + (jitter[$1] ?? 0)
+                }
+                for i in rest.prefix(c3) { primary[i] = 3 }
+                rest = Array(rest.dropFirst(min(c3, rest.count))).sorted {
+                    chosen[$0].impliedProb(1) + (jitter[$0] ?? 0)
+                        > chosen[$1].impliedProb(1) + (jitter[$1] ?? 0)
+                }
+                for (k, i) in rest.enumerated() { primary[i] = k < c1 ? 1 : 0 }
+            }
             var notes = 1
             let picks = chosen.enumerated().map { i, m -> Pick in
-                let opts = ["3", "1", "0"].shuffled()
                 if triples.contains(i) { notes *= 3; return Pick(no: m.no, match: m.title, play: "胜平负", selection: "310") }
-                if doubles.contains(i) { notes *= 2; return Pick(no: m.no, match: m.title, play: "胜平负", selection: opts.prefix(2).sorted().reversed().joined()) }
-                return Pick(no: m.no, match: m.title, play: "胜平负", selection: opts[0])
+                if doubles.contains(i) {
+                    notes *= 2
+                    let other = [3, 1, 0].filter { $0 != primary[i] }.randomElement()!
+                    let sel = [primary[i], other].sorted(by: >).map { String($0) }.joined()
+                    return Pick(no: m.no, match: m.title, play: "胜平负", selection: sel)
+                }
+                return Pick(no: m.no, match: m.title, play: "胜平负", selection: String(primary[i]))
             }
             scheme = Scheme(mode: mode, issue: issue, picks: picks, notes: notes, amount: notes * 2)
         } else {

@@ -3,14 +3,27 @@ import Foundation
 /// 数据源与安卓版一致：新浪胜负彩对阵表、捷报竞彩/北单页。
 /// 页面结构变化时解析会变少，界面会明说拉到几场，不凑数、不编造。
 enum DataService {
-    static func get(_ url: String, referer: String) async throws -> String {
+    static func get(_ url: String, referer: String, timeout: TimeInterval = 15) async throws -> String {
         var req = URLRequest(url: URL(string: url)!)
-        req.timeoutInterval = 15
+        req.timeoutInterval = timeout
         req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
         req.setValue(referer, forHTTPHeaderField: "Referer")
         let (data, _) = try await URLSession.shared.data(for: req)
         return String(data: data, encoding: .utf8)
             ?? String(data: data, encoding: .isoLatin1) ?? ""
+    }
+
+    /// 500 页面是 GBK 编码，单独按 GB18030 解码（与安卓 httpGet GBK 一致）
+    static func getGBK(_ url: String, referer: String, timeout: TimeInterval = 10) async throws -> String {
+        var req = URLRequest(url: URL(string: url)!)
+        req.timeoutInterval = timeout
+        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
+        req.setValue(referer, forHTTPHeaderField: "Referer")
+        let (data, _) = try await URLSession.shared.data(for: req)
+        let gbk = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(
+            CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue)))
+        return String(data: data, encoding: gbk)
+            ?? String(data: data, encoding: .utf8) ?? ""
     }
 
     static func groups(_ pattern: String, _ text: String) -> [[String]] {
@@ -53,6 +66,54 @@ enum DataService {
         }
         let issue = groups(#"value="(\d{5})"\s*selected>第\d{5}期"#, html).first?[1] ?? ""
         return (issue, out)
+    }
+
+    /// 任九/胜负彩欧洲平均赔率（同步安卓 v1.72）：500 胜负彩页取每场欧赔页 id，
+    /// 逐场拉平均欧赔[胜,平,负]，按场次顺序与对阵对齐（14场）。
+    /// 拉不到的场次返回空数组，不挡对阵同步、不编数。
+    static func euroOdds() async -> [[Double]] {
+        guard let html = try? await getGBK("https://trade.500.com/sfc/",
+                                           referer: "https://trade.500.com/") else { return [] }
+        var ids: [String] = []
+        for g in groups(#"fenxi/ouzhi-(\d+)\.shtml"#, html) {
+            if !ids.contains(g[1]) { ids.append(g[1]) }
+            if ids.count >= 14 { break }
+        }
+        var out: [[Double]] = []
+        for id in ids {
+            var odds: [Double] = []
+            if let page = try? await getGBK("https://odds.500.com/fenxi/ouzhi-\(id).shtml",
+                                            referer: "https://trade.500.com/sfc/") {
+                odds = parseAvgOdds(page)
+            }
+            out.append(odds)
+        }
+        return out
+    }
+
+    /// 欧赔页取“平均”后前三个 1.0–30 的两位小数赔率；找不到返回空（与安卓 parseAvgOdds 一致）
+    static func parseAvgOdds(_ html: String) -> [Double] {
+        let text = html.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+            .replacingOccurrences(of: "&nbsp;", with: " ")
+        guard let r = text.range(of: "平均") else { return [] }
+        var vals: [Double] = []
+        for g in groups(#"(\d+\.\d{2})"#, String(text[r.lowerBound...])) {
+            if let v = Double(g[1]), v > 1.0, v < 30.0 { vals.append(v) }
+            if vals.count >= 3 { break }
+        }
+        return vals.count == 3 ? vals : []
+    }
+
+    /// 欧赔本地持久化：按期号缓存，拉不到时用同期的缓存兜底（不串期）
+    static func saveEuroOdds(issue: String, odds: [[Double]]) {
+        guard !issue.isEmpty, let d = try? JSONEncoder().encode(odds) else { return }
+        UserDefaults.standard.set(d, forKey: "sfcEuroOdds_\(issue)")
+    }
+    static func loadEuroOdds(issue: String) -> [[Double]] {
+        guard !issue.isEmpty,
+              let d = UserDefaults.standard.data(forKey: "sfcEuroOdds_\(issue)"),
+              let v = try? JSONDecoder().decode([[Double]].self, from: d) else { return [] }
+        return v
     }
 
     /// 竞彩 / 北单在售与赛果（捷报），含各玩法赔率（手动选单用，与安卓解析一致）

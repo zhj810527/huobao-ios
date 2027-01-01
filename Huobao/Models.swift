@@ -60,7 +60,21 @@ struct MatchItem: Identifiable, Codable, Hashable {
     var plays: [String: [OddsOption]] = [:]  // 玩法 -> 选项[标签,赔率]，与安卓一致
     var single: Bool = false                 // 竞彩官方单关标注
     var canSale: Bool = true
+    var euroOdds: [Double] = []              // 任九/胜负彩欧洲平均赔率[胜,平,负]，拉不到为空（同步安卓 v1.72）
     var title: String { "\(home) vs \(away)" }
+    /// 欧赔一行小字（全灰不标红），无赔率明说未同步不编数
+    var euroOddsLine: String {
+        guard euroOdds.count == 3 else { return "欧赔未同步" }
+        return String(format: "胜 %.2f  ·  平 %.2f  ·  负 %.2f",
+                      euroOdds[0], euroOdds[1], euroOdds[2])
+    }
+    /// 欧赔隐含概率（去水）：outcome 3胜/1平/0负，无赔率返回 1/3（与安卓 impliedProb 一致）
+    func impliedProb(_ outcome: Int) -> Double {
+        guard euroOdds.count == 3, euroOdds.allSatisfy({ $0 > 1 }) else { return 1.0 / 3 }
+        let p = euroOdds.map { 1.0 / $0 }
+        let sum = p[0] + p[1] + p[2]
+        return (outcome == 3 ? p[0] : outcome == 1 ? p[1] : p[2]) / sum
+    }
     var result310: String {
         let p = score.split(separator: ":").compactMap { Int($0) }
         guard p.count == 2 else { return "" }
