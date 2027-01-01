@@ -120,7 +120,7 @@ struct MachineView: View {
                                 } else { passSizes.insert(k) }
                             }
                             .buttonStyle(.bordered)
-                            .tint(passSizes.contains(k) ? .red : .gray)
+                            .tint(passSizes.contains(k) ? Color.red : Color.gray)
                             .font(.caption)
                         }
                     }
@@ -285,7 +285,7 @@ struct MachineView: View {
                                 .font(.caption).bold()
                                 .padding(.horizontal, 8).frame(height: 24)
                                 .background(manualFilter == t ? mode.color : Color.gray.opacity(0.15))
-                                .foregroundStyle(manualFilter == t ? .white : .secondary)
+                                .foregroundStyle(manualFilter == t ? Color.white : Color.secondary)
                                 .clipShape(Capsule())
                         }
                     }
@@ -388,7 +388,7 @@ struct MachineView: View {
                     .buttonStyle(.plain)
                     .background(on ? Color(red: 230/255, green: 57/255, blue: 70/255)
                                    : Color.white)
-                    .foregroundStyle(on ? .white : .primary)
+                    .foregroundStyle(on ? Color.white : Color.primary)
                     .clipShape(RoundedRectangle(cornerRadius: 9))
                     .overlay(RoundedRectangle(cornerRadius: 9)
                         .stroke(on ? Color.clear : tradCardBorder, lineWidth: 1))
@@ -453,7 +453,7 @@ struct MachineView: View {
                 if fixed.contains(m.id) { fixed.remove(m.id) } else { fixed.insert(m.id) }
             } label: {
                 Image(systemName: fixed.contains(m.id) ? "checkmark.square.fill" : "square")
-                    .foregroundStyle(fixed.contains(m.id) ? mode.color : .secondary)
+                    .foregroundStyle(fixed.contains(m.id) ? mode.color : Color.secondary)
             }.buttonStyle(.plain)
             Text(fieldLabelDisplay(m.no, mode: mode)).font(.caption).padding(.horizontal, 5).padding(.vertical, 2)
                 .background(mode.color).foregroundStyle(.white).clipShape(Capsule())
@@ -726,7 +726,7 @@ struct MachineView: View {
         HStack(alignment: .center, spacing: 3) {
             if let rowLabel {
                 Text(rowLabel).font(.caption)
-                    .foregroundStyle(rowLabel == "0" ? .secondary : .red)
+                    .foregroundStyle(rowLabel == "0" ? Color.secondary : Color.red)
                     .frame(width: 24)
             }
             VStack(alignment: .leading, spacing: 3) {
@@ -774,7 +774,7 @@ struct MachineView: View {
                             }
                             .buttonStyle(.plain)
                             .background(on ? Color.red : Color.white)
-                            .foregroundStyle(on ? .white : .primary)
+                            .foregroundStyle(on ? Color.white : Color.primary)
                             .clipShape(RoundedRectangle(cornerRadius: 10))
                             .overlay(RoundedRectangle(cornerRadius: 10)
                                 .stroke(singleStrokeColor(m, play: play)))
@@ -849,7 +849,7 @@ struct MachineView: View {
                             }
                             .frame(width: 54, height: 34)
                             .background(on ? Color.red : Color.white)
-                            .foregroundStyle(on ? .white : Color(red: 0.07, green: 0.18, blue: 0.32))
+                            .foregroundStyle(on ? Color.white : Color(red: 0.07, green: 0.18, blue: 0.32))
                             .clipShape(RoundedRectangle(cornerRadius: 10)).bold()
                         }
                     }
