@@ -738,17 +738,13 @@ struct MachineView: View {
                 let order = confirmOptions(play: play, mode: mode)
                 let opts = order.compactMap { o in raw.first { $0.label == o } }
                     + raw.filter { !order.contains($0.label) }
-                let groups: [(String, [OddsOption])]
-                if play == "比分" {
-                    groups = [("主胜比分", opts.filter { scoreGroup($0.label) == 0 }),
-                              ("平局比分", opts.filter { scoreGroup($0.label) == 1 }),
-                              ("客胜比分", opts.filter { scoreGroup($0.label) == 2 })]
+                // 半全场官方九宫格按半场分行, opts已按confirmOptions官方序,不按全场结果分组
+                let groups: [(String, [OddsOption])] = play == "比分"
+                    ? [("主胜比分", opts.filter { scoreGroup($0.label) == 0 }),
+                       ("平局比分", opts.filter { scoreGroup($0.label) == 1 }),
+                       ("客胜比分", opts.filter { scoreGroup($0.label) == 2 })]
                         .filter { !$0.1.isEmpty }
-                } else {
-                    // 半全场官方九宫格按半场分行(胜/胜 胜/平 胜/负…),
-                    // opts已按confirmOptions官方序,不按全场结果分组
-                    groups = [("", opts)]
-                }
+                    : [("", opts)]
                 ForEach(groups, id: \.0) { g in
                     if !g.0.isEmpty {
                         Text(g.0).font(.caption2).bold().foregroundStyle(.secondary)
