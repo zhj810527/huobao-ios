@@ -27,9 +27,6 @@ workflows:
       app_store_connect: huobao-asc
     environment:
       xcode: latest
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.huobao.football
     scripts:
       - name: Set up code signing
         script: |
