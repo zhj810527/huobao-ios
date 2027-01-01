@@ -206,6 +206,12 @@ enum DataService {
         "巴甲": "brasileirao-serie-a/BRA1", "阿甲": "liga-profesional/ARG1",
         "墨超": "liga-mx/MEX1", "澳超": "a-league/AUS1",
         "沙特联": "saudi-pro-league/SA1", "中超": "chinese-super-league/CSL",
+        "澳A联": "a-league/AUS1", "澳洲甲": "a-league/AUS1",
+        "日职联": "j1-league/JAP1", "韩K联": "k-league-1/RSK1",
+        "美职业": "major-league-soccer/MLS1", "巴西甲": "brasileirao-serie-a/BRA1",
+        "阿根廷甲": "liga-profesional/ARG1", "墨西哥超": "liga-mx/MEX1",
+        "沙特超": "saudi-pro-league/SA1", "英格兰冠": "championship/GB2",
+        "英格兰超": "premier-league/GB1", "苏格兰超": "scottish-premiership/SC1",
     ]
 
     /// 转会市场联赛页：英文队名 -> 全队总身价（百万欧元），俱乐部行取最后一个€数
@@ -262,7 +268,19 @@ enum DataService {
     static func teamInfoText(_ team: String, leagueName: String,
                              standings: [String: Int]?, values: [String: Double]?) -> String {
         var parts: [String] = []
-        if let standings = standings, let rank = rankOf(team, standings), !leagueName.isEmpty {
+        var rank: Int? = nil
+        if let standings = standings {
+            rank = rankOf(team, standings)
+            if rank == nil, let ens = englishNames(team) {
+                for en in ens {
+                    if let r = standings[en.trimmingCharacters(in: .whitespaces)] {
+                        rank = r
+                        break
+                    }
+                }
+            }
+        }
+        if let rank = rank, !leagueName.isEmpty {
             parts.append("\(leagueName)第\(rank)")
         }
         if let values = values, !values.isEmpty, let ens = englishNames(team) {
@@ -282,7 +300,6 @@ enum DataService {
                                            referer: "https://trade.500.com/") else { return [] }
         let leagues = parseSfcLeagues(html)
         var standingsCache: [String: [String: Int]] = [:]
-        var valueCache: [String: [String: Double]] = [:]
         var out: [[String]] = []
         for i in matches.indices {
             if i >= 14 { break }
@@ -303,21 +320,70 @@ enum DataService {
             }
             var values: [String: Double]? = nil
             if let tmPath = tmLeague[leagueName] {
-                if valueCache[tmPath] == nil {
-                    var parsed: [String: Double] = [:]
-                    let url = "https://www.transfermarkt.co.uk/"
-                        + tmPath.replacingOccurrences(of: "/", with: "/startseite/wettbewerb/")
-                    if let page = try? await get(url, referer: "https://www.transfermarkt.co.uk/") {
-                        parsed = parseTmValues(page)
-                    }
-                    valueCache[tmPath] = parsed
-                }
-                values = valueCache[tmPath]
+                await loadTmLeague(tmPath)
+                values = tmValueCache[tmPath]
             }
             out.append([
                 teamInfoText(matches[i].home, leagueName: leagueName,
                              standings: standings, values: values),
                 teamInfoText(matches[i].away, leagueName: leagueName,
+                             standings: standings, values: values),
+            ])
+        }
+        return out
+    }
+
+    /// 转会市场联赛页积分榜：英文短名 -> 排名（无€行，积分榜在射手榜前先到先得）
+    static func parseTmStandings(_ html: String) -> [String: Int] {
+        var out: [String: Int] = [:]
+        for row in html.components(separatedBy: "<tr") {
+            if row.contains("€") || !row.contains("/verein/") { continue }
+            guard let rm = groups(#"<td[^>]*>\s*(\d{1,2})\s*</td>"#, row).first,
+                  let rank = Int(rm[1]) else { continue }
+            var name = ""
+            for g in groups(#"href="[^"]*/verein/\d+[^"]*"[^>]*>([^<]+)</a>"#, row) {
+                let t = g[1].trimmingCharacters(in: .whitespaces)
+                if !t.isEmpty { name = t; break }
+            }
+            if !name.isEmpty && out[name] == nil { out[name] = rank }
+        }
+        return out
+    }
+
+    // 转会市场联赛页缓存（进程内，任九/竞彩/北单共用）
+    static var tmValueCache: [String: [String: Double]] = [:]
+    static var tmStandCache: [String: [String: Int]] = [:]
+    static func loadTmLeague(_ tmPath: String) async {
+        if tmValueCache[tmPath] != nil { return }
+        var values: [String: Double] = [:]
+        var standings: [String: Int] = [:]
+        let url = "https://www.transfermarkt.co.uk/"
+            + tmPath.replacingOccurrences(of: "/", with: "/startseite/wettbewerb/")
+        if let page = try? await get(url, referer: "https://www.transfermarkt.co.uk/") {
+            values = parseTmValues(page)
+            standings = parseTmStandings(page)
+        }
+        tmValueCache[tmPath] = values
+        tmStandCache[tmPath] = standings
+    }
+
+    /// 竞彩/北单每队信息行[[主,客]]：联赛名用场次已有联赛，
+    /// 排名+身价同走转会市场联赛页，按联赛缓存（同步安卓 v1.73）
+    static func jcTeamInfo(matches: [MatchItem]) async -> [[String]] {
+        var out: [[String]] = []
+        for m in matches {
+            let leagueName = m.league.trimmingCharacters(in: .whitespaces)
+            guard let tmPath = tmLeague[leagueName] else {
+                out.append(["", ""])
+                continue
+            }
+            await loadTmLeague(tmPath)
+            let values = tmValueCache[tmPath]
+            let standings = tmStandCache[tmPath]
+            out.append([
+                teamInfoText(m.home, leagueName: leagueName,
+                             standings: standings, values: values),
+                teamInfoText(m.away, leagueName: leagueName,
                              standings: standings, values: values),
             ])
         }
@@ -562,6 +628,46 @@ AC米兰=Milan|AC Milan
 山东泰山=Shandong Taishan
 北京国安=Beijing Guoan
 成都蓉城=Chengdu Rongcheng
+墨尔本城=Melbourne City|Melbourne City FC
+墨尔本胜利=Melbourne Victory
+西悉尼流浪者=Western Sydney|Western Sydney Wanderers
+布里斯班狮吼=Brisbane Roar
+阿德莱德联=Adelaide United
+珀斯光荣=Perth Glory
+惠灵顿凤凰=Wellington|Wellington Phoenix
+中央海岸水手/中央海岸=Central Coast|Central Coast Mariners
+纽卡斯尔喷气机=Newcastle Jets|Newcastle United Jets
+麦克阿瑟FC/麦克阿瑟=Macarthur|Macarthur FC
+奥克兰FC=Auckland FC
+西部联=Western United
+鹿岛鹿角=Kashima Antlers
+大阪钢巴=Gamba Osaka
+大阪樱花=Cerezo Osaka
+名古屋鲸鱼=Nagoya Grampus
+广岛三箭=Sanfrecce Hiroshima
+神户胜利船2=Vissel Kobe
+FC东京=FC Tokyo
+柏太阳神=Kashiwa Reysol
+町田泽维亚=FC Machida Zelvia|Machida Zelvia
+京都不死鸟=Kyoto Sanga
+福冈黄蜂=Avispa Fukuoka
+清水心跳=Shimizu S-Pulse
+东京绿茵=Tokyo Verdy
+湘南海洋=Shonan Bellmare
+新潟天鹅=Albirex Niigata
+横滨FC=Yokohama FC
+冈山绿雉=Fagiano Okayama
+首尔FC=FC Seoul
+浦项制铁=Pohang Steelers
+蔚山HD=Ulsan HD
+金泉尚武=Gimcheon Sangmu
+江原FC=Gangwon FC
+大田市民=Daejeon Hana Citizen|Daejeon Citizen
+光州FC=Gwangju FC
+济州联=Jeju United|Jeju SK
+水原FC=Suwon FC
+大邱FC=Daegu FC
+安养FC=FC Anyang
 """
 
     /// 竞彩 / 北单在售与赛果（捷报），含各玩法赔率（手动选单用，与安卓解析一致）

@@ -473,13 +473,7 @@ struct MachineView: View {
                     .background(Color.red).foregroundStyle(.white).clipShape(Capsule())
             }
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 0) {
-                    Text(m.home).bold().frame(maxWidth: .infinity, alignment: .center)
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                    Text("vs").font(.caption).foregroundStyle(.secondary).frame(width: 30)
-                    Text(m.away).bold().frame(maxWidth: .infinity, alignment: .center)
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                }
+                tradTeamsRow(m)
                 Text("\(m.league)\(m.time.isEmpty ? "" : " · \(m.time)")")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
@@ -569,13 +563,7 @@ struct MachineView: View {
                     .background(cnt > 0 ? Color.red : Color.gray.opacity(0.6))
                     .foregroundStyle(.white).clipShape(Capsule())
             }
-            HStack(spacing: 0) {
-                Text(m.home).bold().frame(maxWidth: .infinity, alignment: .center)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-                Text("vs").font(.caption).foregroundStyle(.secondary).frame(width: 30)
-                Text(m.away).bold().frame(maxWidth: .infinity, alignment: .center)
-                    .lineLimit(1).minimumScaleFactor(0.6)
-            }
+            tradTeamsRow(m)
             if manualFilter == "混合过关" {
                 HStack(alignment: .top, spacing: 4) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -1001,6 +989,17 @@ struct MachineView: View {
                     }
                     status += " · 排名身价已同步\(infoOk)场"
                 }
+            }
+            // 竞彩/北单排名+身价（转会市场联赛页，按联赛缓存；同步安卓 v1.73）
+            if !mode.isTraditional, !matches.isEmpty {
+                let info = await DataService.jcTeamInfo(matches: matches)
+                var infoOk = 0
+                for i in matches.indices where i < info.count && info[i].count == 2 {
+                    matches[i].homeInfo = info[i][0]
+                    matches[i].awayInfo = info[i][1]
+                    if !info[i][0].isEmpty || !info[i][1].isEmpty { infoOk += 1 }
+                }
+                if infoOk > 0 { status += " · 排名身价已同步\(infoOk)场" }
             }
         } catch {
             status = "同步失败：\(error.localizedDescription)，下拉重试"
