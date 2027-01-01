@@ -1,0 +1,21 @@
+workflows:
+  ios-unsigned:
+    name: Huobao unsigned IPA
+    max_build_duration: 30
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+    scripts:
+      - name: Build unsigned IPA
+        script: |
+          chmod +x build-unsigned-ipa.sh
+          ./build-unsigned-ipa.sh
+          ls -lh huobao-unsigned.ipa
+    artifacts:
+      - huobao-unsigned.ipa
