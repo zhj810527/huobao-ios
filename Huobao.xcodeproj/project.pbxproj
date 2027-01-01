@@ -149,8 +149,8 @@
 				TARGETED_DEVICE_FAMILY = 1; }; name = Release; };
 /* End XCBuildConfiguration section */
 /* Begin XCConfigurationList section */
-		9322A391BEFF4542A12A39C9 = {isa = XCBuildConfigurationList; buildConfigurations = (D08CF624C12D4AD9913871B8 /* Debug */, EA3F16B2F2224B779B2E990F /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
-		E068A22E9BF04395A3E49E85 = {isa = XCBuildConfigurationList; buildConfigurations = (844957A907874009ADEC1FC3 /* Debug */, 6FF25624D7BA41BC8C6F60C3 /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		9322A391BEFF4542A12A39C9 = {isa = XCConfigurationList; buildConfigurations = (D08CF624C12D4AD9913871B8 /* Debug */, EA3F16B2F2224B779B2E990F /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		E068A22E9BF04395A3E49E85 = {isa = XCConfigurationList; buildConfigurations = (844957A907874009ADEC1FC3 /* Debug */, 6FF25624D7BA41BC8C6F60C3 /* Release */); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 	};
 	rootObject = 07E79CBD5D6C45618D4AF290 /* Project object */;
