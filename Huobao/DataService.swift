@@ -416,6 +416,10 @@ enum DataService {
                        dqdValueCache.mapValues { String($0) })
     }
 
+    static func fmtTeamValue(_ millions: Double) -> String {
+        millions >= 100 ? String(format: "€%.2f亿", millions / 100.0) : String(format: "€%.0f万", millions * 100)
+    }
+
     static func teamInfoText(_ team: String, leagueName: String,
                              standings: [String: Int]?, values: [String: Double]?) -> String {
         return teamInfoText(team, leagueName: leagueName, standings: standings,
@@ -443,13 +447,13 @@ enum DataService {
             parts.append("\(leagueName)\(rank)")
         }
         if let dqd = dqdValueCache[canonicalCn(team)], dqd > 0 {
-            parts.append(String(format: "€%.2f亿", dqd / 100.0))
+            parts.append(fmtTeamValue(dqd))
             return parts.joined(separator: " · ")
         }
         if let values = values, !values.isEmpty, let ens = englishNames(team) {
             for en in ens {
                 if let v = values[en.trimmingCharacters(in: .whitespaces)], v > 0 {
-                    parts.append(String(format: "€%.2f亿", v / 100.0))
+                    parts.append(fmtTeamValue(v))
                     break
                 }
             }
