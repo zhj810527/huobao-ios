@@ -144,21 +144,33 @@ enum DataService {
         return out
     }
 
-    /// 500 联赛积分榜：队名 -> 排名（只取积分榜段）
+    /// 500 联赛积分榜：队名 -> 排名。从"联赛积分榜"标题段按单元格解析
+    /// （旧版取最后一次出现"积分榜"之后，页脚再出现该词就解析0行，同步安卓 v1.74）
     static func parse500Standings(_ html: String) -> [String: Int] {
         var seg = html
-        if let r = html.range(of: "积分榜", options: .backwards) {
+        if let r = html.range(of: "联赛积分榜") {
+            seg = String(html[r.lowerBound...])
+        } else if let r = html.range(of: "积分榜") {
             seg = String(html[r.lowerBound...])
         }
         var out: [String: Int] = [:]
         for row in seg.components(separatedBy: "<tr") {
-            let g = groups(#"<td[^>]*>\s*(\d{1,2})\s*</td>.*?<a[^>]*>([^<]+)</a>"#, row)
-            if let first = g.first, let rank = Int(first[1]) {
-                let team = first[2].trimmingCharacters(in: .whitespaces)
-                if !team.isEmpty && team.count <= 12 && out[team] == nil {
-                    out[team] = rank
-                }
+            var cells: [String] = []
+            for g in groups(#"<t[dh][^>]*>(.*?)</t[dh]>"#, row) {
+                let cell = g[1].replacingOccurrences(
+                    of: "<[^>]+>", with: "", options: .regularExpression)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                cells.append(cell)
             }
+            guard cells.count >= 2 else { continue }
+            let rankTxt = cells[0].filter { $0.isNumber }
+            guard rankTxt.count >= 1, rankTxt.count <= 2,
+                  let rank = Int(rankTxt), rank >= 1, rank <= 30 else { continue }
+            let team = cells[1].trimmingCharacters(in: .whitespaces)
+            if team.isEmpty || team.count > 12 { continue }
+            if team.range(of: "[\\u4e00-\\u9fa5]", options: .regularExpression) == nil { continue }
+            if team.contains("队伍") || team.contains("排名") { continue }
+            if out[team] == nil { out[team] = rank }
         }
         return out
     }
@@ -267,16 +279,24 @@ enum DataService {
 
     static func teamInfoText(_ team: String, leagueName: String,
                              standings: [String: Int]?, values: [String: Double]?) -> String {
+        return teamInfoText(team, leagueName: leagueName, standings: standings,
+                            tmStandings: nil, values: values)
+    }
+    static func teamInfoText(_ team: String, leagueName: String,
+                             standings: [String: Int]?,
+                             tmStandings: [String: Int]?,
+                             values: [String: Double]?) -> String {
         var parts: [String] = []
         var rank: Int? = nil
         if let standings = standings {
             rank = rankOf(team, standings)
-            if rank == nil, let ens = englishNames(team) {
-                for en in ens {
-                    if let r = standings[en.trimmingCharacters(in: .whitespaces)] {
-                        rank = r
-                        break
-                    }
+        }
+        if rank == nil, let tmStandings = tmStandings, !tmStandings.isEmpty,
+           let ens = englishNames(team) {
+            for en in ens {
+                if let r = tmStandings[en.trimmingCharacters(in: .whitespaces)] {
+                    rank = r
+                    break
                 }
             }
         }
@@ -295,9 +315,14 @@ enum DataService {
     }
 
     /// 每队信息行[[主,客]]：排名（500积分榜）+ 身价（转会市场），按联赛缓存，拉不到为空串
+    static var lastTeamInfoDiag = "解析失败"
     static func teamInfo(matches: [MatchItem]) async -> [[String]] {
         guard let html = try? await getGBK("https://trade.500.com/sfc/",
-                                           referer: "https://trade.500.com/") else { return [] }
+                                           referer: "https://trade.500.com/") else {
+            lastTeamInfoDiag = "数据源无响应"
+            return []
+        }
+        var diagLeagues = 0, diagStandings = 0, diagValues = 0
         let leagues = parseSfcLeagues(html)
         var standingsCache: [String: [String: Int]] = [:]
         var out: [[String]] = []
@@ -319,17 +344,25 @@ enum DataService {
                 standings = standingsCache[leagueId]
             }
             var values: [String: Double]? = nil
+            var tmStandings: [String: Int]? = nil
             if let tmPath = tmLeague[leagueName] {
                 await loadTmLeague(tmPath)
                 values = tmValueCache[tmPath]
+                tmStandings = tmStandCache[tmPath]
             }
+            if !leagueName.isEmpty { diagLeagues += 1 }
+            diagStandings += standings?.count ?? 0
+            diagValues += values?.count ?? 0
             out.append([
                 teamInfoText(matches[i].home, leagueName: leagueName,
-                             standings: standings, values: values),
+                             standings: standings, tmStandings: tmStandings, values: values),
                 teamInfoText(matches[i].away, leagueName: leagueName,
-                             standings: standings, values: values),
+                             standings: standings, tmStandings: tmStandings, values: values),
             ])
         }
+        lastTeamInfoDiag = diagLeagues == 0 ? "联赛解析失败"
+            : (diagStandings == 0 && diagValues == 0) ? "数据源无响应"
+            : diagStandings == 0 ? "积分榜解析失败" : "队名未对上"
         return out
     }
 
@@ -354,14 +387,19 @@ enum DataService {
     static var tmValueCache: [String: [String: Double]] = [:]
     static var tmStandCache: [String: [String: Int]] = [:]
     static func loadTmLeague(_ tmPath: String) async {
-        if tmValueCache[tmPath] != nil { return }
+        if let cached = tmValueCache[tmPath], !cached.isEmpty { return }
         var values: [String: Double] = [:]
         var standings: [String: Int] = [:]
-        let url = "https://www.transfermarkt.co.uk/"
-            + tmPath.replacingOccurrences(of: "/", with: "/startseite/wettbewerb/")
-        if let page = try? await get(url, referer: "https://www.transfermarkt.co.uk/") {
-            values = parseTmValues(page)
-            standings = parseTmStandings(page)
+        // 多域名兜底：co.uk 国内常连不上，依次试 .com/.com.cn（同步安卓 v1.74）
+        for domain in ["www.transfermarkt.co.uk", "www.transfermarkt.com",
+                       "www.transfermarkt.com.cn"] {
+            let url = "https://\(domain)/"
+                + tmPath.replacingOccurrences(of: "/", with: "/startseite/wettbewerb/")
+            if let page = try? await get(url, referer: "https://\(domain)/") {
+                values = parseTmValues(page)
+                standings = parseTmStandings(page)
+                if !values.isEmpty || !standings.isEmpty { break }
+            }
         }
         tmValueCache[tmPath] = values
         tmStandCache[tmPath] = standings

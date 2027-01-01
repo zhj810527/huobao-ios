@@ -988,6 +988,8 @@ struct MachineView: View {
                         matches[i].awayInfo = info[i][1]
                     }
                     status += " · 排名身价已同步\(infoOk)场"
+                } else {
+                    status += " · 排名身价未同步：\(DataService.lastTeamInfoDiag)"
                 }
             }
             // 竞彩/北单排名+身价（转会市场联赛页，按联赛缓存；同步安卓 v1.73）
@@ -1000,6 +1002,7 @@ struct MachineView: View {
                     if !info[i][0].isEmpty || !info[i][1].isEmpty { infoOk += 1 }
                 }
                 if infoOk > 0 { status += " · 排名身价已同步\(infoOk)场" }
+                else { status += " · 排名身价未同步：数据源无响应" }
             }
         } catch {
             status = "同步失败：\(error.localizedDescription)，下拉重试"
